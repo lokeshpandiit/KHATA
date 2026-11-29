@@ -2561,11 +2561,31 @@ class _KhetPurchaseScreenState extends State<KhetPurchaseScreen> {
           label: Text('Bill date: ${dateLabel(_billDate)}')),
         OutlinedButton.icon(onPressed: _pickVendor, icon: const Icon(Icons.contacts),
           label: Text(selected.isEmpty ? 'Phone contact se shop/person' : 'Selected: ${selected.first['name']}')),
-        if (contacts.isNotEmpty) DropdownButtonFormField<String>(initialValue: _vendorId,
-          decoration: const InputDecoration(labelText: 'Saved person/shop'),
-          items: contacts.map((c) => DropdownMenuItem(value: c['id'].toString(),
-            child: Text((c['name'] ?? '').toString()))).toList(),
-          onChanged: (v) => setState(() => _vendorId = v)),
+        Builder(builder: (context) {
+          final savedVendors = contacts.where((c) =>
+            c['contactType'] == 'FARM_VENDOR' ||
+            _entries.any((e) => e['type'] == 'KHET_PURCHASE' && e['vendorId'] == c['id'])
+          ).toList()
+            ..sort((a, b) => (a['name'] ?? '').toString().toLowerCase()
+              .compareTo((b['name'] ?? '').toString().toLowerCase()));
+          final validVendorId = savedVendors.any((c) => c['id'].toString() == _vendorId)
+              ? _vendorId : null;
+          return DropdownButtonFormField<String>(
+            initialValue: validVendorId,
+            decoration: InputDecoration(
+              labelText: 'Saved dukaan wale — dropdown se chunein',
+              hintText: savedVendors.isEmpty ? 'Pehle shop save/pick karein' : 'Dukaan chunein',
+            ),
+            items: savedVendors.map((c) => DropdownMenuItem(
+              value: c['id'].toString(),
+              child: Text(
+                (c['name'] ?? '').toString() +
+                ((c['phone'] ?? '').toString().trim().isEmpty
+                  ? '' : ' · ${c['phone']}'),
+            )).toList(),
+            onChanged: (v) => setState(() => _vendorId = v),
+          );
+        }),
         TextButton.icon(onPressed: _manualVendor, icon: const Icon(Icons.person_add),
           label: const Text('Naya dukaan wala save karein')),
         TextField(controller: _total, keyboardType: const TextInputType.numberWithOptions(decimal: true),
