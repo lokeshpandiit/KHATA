@@ -118,9 +118,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final activePersonCount = monthPersonRows
         .map((row) => (row['personName'] ?? '').toString().trim().toLowerCase())
         .where((name) => name.isNotEmpty).toSet().length;
-    final monthPersonAmount = monthPersonRows.fold<double>(
-      0,
-      (sum, row) => sum + _amount(row['totalAmount'] ?? row['amount'] ?? row['price']),
+    double personLedgerDelta(Map<String, dynamic> row) {
+      final type = row['type'];
+      if (row['entryType'] == 'SALE') {
+        return _amount(row['totalAmount'] ?? row['amount']) - _amount(row['paidAmount']);
+      }
+      if (row['entryType'] == 'EXPENSE' || type == 'KHET_PURCHASE' || type == 'TRACTOR') {
+        final total = _amount(row['totalAmount'] ?? row['amount'] ?? row['price']);
+        return _amount(row['paidAmount']) - total;
+      }
+      if (type == 'KHET_PURCHASE_PAYMENT') return _amount(row['amount']);
+      if (type == 'KUA') return _amount(row['cashAmount']) - _amount(row['cashPaid']);
+      final amount = _amount(row['amount']);
+      return row['direction'] == 'PAID' ? amount : -amount;
+    }
+    final netByPerson = <String, double>{};
+    for (final row in monthPersonRows) {
+      final name = (row['personName'] ?? '').toString().trim().toLowerCase();
+      if (name.isEmpty) continue;
+      netByPerson.update(name, (value) => value + personLedgerDelta(row),
+          ifAbsent: () => personLedgerDelta(row));
+    }
+    // Show the sum of each person's net balance, not gross transaction turnover.
+    final monthPersonAmount = netByPerson.values.fold<double>(
+      0, (sum, net) => sum + net.abs(),
     );
     final expenseRows = <Map<String, dynamic>>[
       ...khet.where(_isKhetCostRecord),
@@ -283,7 +304,7 @@ class _MetricCard extends StatelessWidget {
       const SizedBox(height: 10),
       Text(title, style: const TextStyle(color: Colors.black54, fontSize: 12)),
       const SizedBox(height: 4),
-      Text(value, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
+      Text(value, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800), maxLines: 2, overflow: TextOverflow.ellipsis),
     ]),
   ));
 }
