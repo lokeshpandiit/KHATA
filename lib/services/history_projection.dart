@@ -71,6 +71,8 @@ class HistoryProjection {
           subtitle: [
             if (direction.isNotEmpty) direction,
             if (amount != null) _money(amount),
+            if (payment['balanceBefore'] != null)
+              'Before ${_money(payment['balanceBefore'])}',
             if (balance != null) 'Remaining ${_money(balance)}',
             if (note.isNotEmpty) note,
           ].where((part) => part.isNotEmpty).join(' · '),
@@ -97,8 +99,10 @@ class HistoryProjection {
           subtitle: [
             if (_money(record['amount']).isNotEmpty) _money(record['amount']),
             if (_value(record['category']).isNotEmpty) _value(record['category']),
+            if (record['balanceBefore'] != null)
+              'Before ${_money(record['balanceBefore'])}',
             if (record['balanceAfter'] != null)
-              'Balance ${_money(record['balanceAfter'])}',
+              'After ${_money(record['balanceAfter'])}',
             if (_value(record['note']).isNotEmpty) _value(record['note']),
           ].where((part) => part.isNotEmpty).join(' · '),
           date: _recordDate(record),
@@ -107,18 +111,29 @@ class HistoryProjection {
         continue;
       }
 
+      final recordType = record['entryType'] == 'EXPENSE' ? 'KHET' : 'HISAB';
       entries.add(HistoryEntry(
-        type: 'HISAB',
+        type: recordType,
         title: title.isEmpty ? 'Hisab' : title,
         subtitle: [
           _value(record['category']),
-          if (_money(record['amount']).isNotEmpty) _money(record['amount']),
+          if (_value(record['personName']).isNotEmpty)
+            'Person · ${_value(record['personName'])}',
+          if (record['entryType'] == 'EXPENSE') ...[
+            if (_money(record['totalAmount'] ?? record['amount']).isNotEmpty)
+              'Total ${_money(record['totalAmount'] ?? record['amount'])}',
+            if (_money(record['paidAmount']).isNotEmpty)
+              'Paid ${_money(record['paidAmount'])}',
+            if (record['balance'] != null)
+              'Pending ${_money(record['balance'])}',
+          ] else if (_money(record['amount']).isNotEmpty)
+            _money(record['amount']),
           _value(record['note']),
         ].where((part) => part.isNotEmpty).join(' · '),
         date: _recordDate(record),
         sortDate: _parseDate(record['createdAt']) ?? _recordDate(record),
       ));
-      addPayments(record, 'HISAB', title);
+      addPayments(record, recordType, title);
     }
 
     void addWaterSettlementRows(Map<String, dynamic> record, String title) {
@@ -184,6 +199,8 @@ class HistoryProjection {
           subtitle: [
             if (vendor.isNotEmpty) vendor,
             if (amount.isNotEmpty) amount,
+            if (record['balanceBefore'] != null)
+              'Before ${_money(record['balanceBefore'])}',
             if (record['balanceAfter'] != null)
               'Remaining ${_money(record['balanceAfter'])}',
             if (_value(record['note']).isNotEmpty) _value(record['note']),
@@ -216,7 +233,13 @@ class HistoryProjection {
             : [
                 kind,
                 if (_money(record['totalAmount'] ?? record['price'] ?? record['amount']).isNotEmpty)
-                  _money(record['totalAmount'] ?? record['price'] ?? record['amount']),
+                  'Total ${_money(record['totalAmount'] ?? record['price'] ?? record['amount'])}',
+                if (const ['TRACTOR', 'KHET_PURCHASE', 'KHET_EXPENSE'].contains(kind)) ...[
+                  if (_money(record['paidAmount']).isNotEmpty)
+                    'Paid ${_money(record['paidAmount'])}',
+                  if (record['balance'] != null)
+                    'Pending ${_money(record['balance'])}',
+                ],
                 _value(record['note']),
               ].where((part) => part.isNotEmpty).join(' · '),
         date: _recordDate(record),

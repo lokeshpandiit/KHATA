@@ -235,6 +235,7 @@ class _HisabScreenState extends State<HisabScreen> {
             onChanged: (value) => setDialog(() => direction = value ?? direction),
           ),
           TextField(controller: amountController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setDialog(() {}),
             decoration: InputDecoration(labelText: direction == 'Diya' ? 'Kitne paise diye?' : 'Kitne paise wapas mile?')),
           Text('Baad mein baki ₹${(direction == 'Diya' ? before - _amount(amountController.text) : before + _amount(amountController.text)).clamp(0, double.infinity).toStringAsFixed(0)}'),
           TextField(controller: noteController, decoration: const InputDecoration(labelText: 'Note (optional)')),

@@ -2621,6 +2621,7 @@ class _KhetVendorLedgerScreenState extends State<KhetVendorLedgerScreen> {
             onChanged: (value) => setD(() => direction = value ?? direction),
           ),
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setD(() {}),
             decoration: InputDecoration(labelText: direction == 'Diya' ? 'Payment amount ₹' : 'Refund received ₹')),
           TextField(controller: note, decoration: const InputDecoration(labelText: 'Note')),
           OutlinedButton(onPressed: () async {

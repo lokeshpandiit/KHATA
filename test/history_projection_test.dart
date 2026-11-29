@@ -89,6 +89,89 @@ void main() {
       expect(entries.single.date, DateTime(2026, 11, 28, 15));
     });
 
+    test('includes Khet expenses, tractor work, purchases and their payments', () {
+      final entries = HistoryProjection.build(
+        hisabs: [
+          {
+            'id': 'expense-1',
+            'category': 'Khet',
+            'entryType': 'EXPENSE',
+            'title': 'Tractor rent',
+            'personName': 'Ramesh',
+            'amount': 3000,
+            'totalAmount': 3000,
+            'paidAmount': 500,
+            'balance': 2500,
+            'date': '2026-11-25T10:00:00',
+            'payments': [
+              {
+                'amount': 500,
+                'direction': 'Diya',
+                'date': '2026-11-26T11:00:00',
+                'balanceBefore': 3000,
+                'balanceAfter': 2500,
+              },
+            ],
+          },
+        ],
+        khet: [
+          {
+            'id': 'tractor-1',
+            'type': 'TRACTOR',
+            'title': 'Rotavator',
+            'customerName': 'Mohan',
+            'totalAmount': 5000,
+            'paidAmount': 1000,
+            'balance': 4000,
+            'date': '2026-11-24T09:00:00',
+            'payments': [
+              {
+                'amount': 1000,
+                'direction': 'Diya',
+                'date': '2026-11-27T12:00:00',
+                'balanceBefore': 5000,
+                'balanceAfter': 4000,
+              },
+            ],
+          },
+          {
+            'id': 'purchase-1',
+            'type': 'KHET_PURCHASE',
+            'title': 'DAP',
+            'vendorName': 'Shop',
+            'totalAmount': 2000,
+            'paidAmount': 500,
+            'balance': 1500,
+            'date': '2026-11-23T08:00:00',
+            'payments': [
+              {
+                'amount': 500,
+                'direction': 'Diya',
+                'date': '2026-11-28T13:00:00',
+                'balanceBefore': 2000,
+                'balanceAfter': 1500,
+              },
+            ],
+          },
+        ],
+        members: const [],
+        products: const [],
+      );
+
+      final expense = entries.singleWhere((e) => e.title == 'Tractor rent');
+      expect(expense.type, 'KHET');
+      expect(expense.subtitle, contains('Pending ₹2500'));
+      expect(entries.any((e) => e.title == 'Payment · Tractor rent'), isTrue);
+
+      final tractorPayment = entries.singleWhere((e) => e.title == 'Payment · Rotavator');
+      expect(tractorPayment.type, 'KHET');
+      expect(tractorPayment.subtitle, contains('Before ₹5000'));
+      expect(tractorPayment.subtitle, contains('Remaining ₹4000'));
+
+      expect(entries.any((e) => e.title == 'DAP'), isTrue);
+      expect(entries.any((e) => e.title == 'Payment · DAP'), isTrue);
+    });
+
     test('uses parent date instead of inventing today when payment date is absent', () {
       final entries = HistoryProjection.build(
         hisabs: [

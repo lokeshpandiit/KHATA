@@ -2028,6 +2028,7 @@ class _KhetVendorLedgerDashboardScreenState
           TextField(
             controller: controller,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setDialog(() {}),
             decoration: InputDecoration(labelText: direction == 'Diya' ? 'Payment amount (full/partial)' : 'Refund received'),
           ),
           TextField(controller: noteController, decoration: const InputDecoration(labelText: 'Note (optional)')),

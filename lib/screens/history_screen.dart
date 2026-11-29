@@ -40,7 +40,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     const filters = ['All', 'HISAB', 'KHET', 'PANI', 'DOCUMENTS'];
     return ValueListenableBuilder<int>(
       valueListenable: _storage.revision,
-      builder: (context, revision, child) {
+      builder: (context, _, __) {
         final rows = _items();
         return Column(
           children: [
