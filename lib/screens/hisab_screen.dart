@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:record/record.dart';
 
 import '../services/contact_picker_service.dart';
+import '../services/saved_contact_service.dart';
 import '../services/khata_sharing_service.dart';
 import '../services/storage_backup_service.dart';
 import '../widgets/khata_widgets.dart';
@@ -408,6 +409,8 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
   final _note = TextEditingController();
   final _personName = TextEditingController();
   final _personPhone = TextEditingController();
+  String? _personContactId;
+  List<Map<String, dynamic>> get _savedContacts => _storage.records('contacts');
   final _customCategory = TextEditingController();
   final _paidAmount = TextEditingController(text: '0');
   final _saleQuantityKg = TextEditingController();
@@ -452,15 +455,23 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
     super.dispose();
   }
 
+  void _selectSavedPerson(String? id) {
+    if (id == null) return;
+    final matches = _savedContacts.where((contact) => contact['id'].toString() == id).toList();
+    if (matches.isEmpty) return;
+    final contact = matches.first;
+    setState(() {
+      _personContactId = id;
+      _personName.text = (contact['name'] ?? '').toString();
+      _personPhone.text = (contact['phone'] ?? '').toString();
+    });
+  }
+
   Future<void> _pickContact() async {
     try {
-      final picked = await ContactPickerService.pickPhoneContact();
-      if (picked == null) return;
-      if (!mounted) return;
-      setState(() {
-        _personName.text = picked['name']!;
-        _personPhone.text = picked['phone']!;
-      });
+      final contact = await SavedContactService.pickAndSave(_storage);
+      if (contact == null || !mounted) return;
+      _selectSavedPerson(contact['id'].toString());
     } catch (error) {
       _error('Could not pick contact: $error');
     }
@@ -746,6 +757,7 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
           'balance': total - paid,
           'status': paid >= total ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'PENDING'),
           'personName': person,
+          'personContactId': _personContactId,
           'personPhone': _personPhone.text.trim(),
           'saleQuantityKg': isSale ? (double.tryParse(_saleQuantityKg.text.trim()) ?? 0) : null,
           'saleRate': isSale ? (double.tryParse(_saleRate.text.trim()) ?? 0) : null,
@@ -914,9 +926,31 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
             TextField(controller: _title, decoration: const InputDecoration(labelText: 'Title (optional)')),
           ],
           if (showPerson) ...[
+            DropdownButtonFormField<String>(
+              initialValue: _savedContacts.any((contact) => contact['id'].toString() == _personContactId)
+                  ? _personContactId : null,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Saved person — dropdown se chunein',
+                prefixIcon: Icon(Icons.person_outline),
+              ),
+              hint: const Text('Pehle se saved vyakti chunein'),
+              items: _savedContacts.map((contact) => DropdownMenuItem(
+                value: contact['id'].toString(),
+                child: Text(
+                  (contact['name'] ?? '').toString() +
+                  ((contact['phone'] ?? '').toString().trim().isEmpty
+                    ? '' : ' · ${contact['phone']}'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              )).toList(),
+              onChanged: _selectSavedPerson,
+            ),
+            const SizedBox(height: 8),
             TextField(
               controller: _personName,
               textCapitalization: TextCapitalization.words,
+              onChanged: (_) => setState(() => _personContactId = null),
               decoration: InputDecoration(
                 labelText: _isKhetSale ? 'Kharidne wale ka naam' : _isKhetExpense ? 'Dukaan wala / tractor wala (optional)' : 'Person name (optional)',
               ),
@@ -925,7 +959,7 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
             OutlinedButton.icon(
               onPressed: _pickContact,
               icon: const Icon(Icons.contacts_outlined),
-              label: const Text('Pick from phone contacts'),
+              label: const Text('Phone Contacts se naya / saved person chunein'),
             ),
             if (_personPhone.text.isNotEmpty)
               Text('Phone: ${_personPhone.text}', style: const TextStyle(color: Colors.black54)),
