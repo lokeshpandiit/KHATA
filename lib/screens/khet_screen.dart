@@ -1982,7 +1982,8 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
         await prefs.setStringList('kua_saved_people', legacy);
       }
       setState(() {
-        _savedPeople = _contactNames();
+        _savedPeople = _contactRows();
+        _kuaContactId = saved['id'].toString();
         _person = saved['name'].toString();
         _manualPerson.clear();
       });
