@@ -1891,7 +1891,6 @@ class _PendingPaymentsScreenState extends State<_PendingPaymentsScreen> {
             final isSale = row['pendingKind'] == 'SALE';
             final isKhetExpense = row['pendingKind'] == 'KHET_EXPENSE';
             final isKuaCash = row['pendingKind'] == 'KUA_CASH';
-            final isSale = row['pendingKind'] == 'SALE';
             final person = (row['personName'] ?? row['vendorName'] ?? row['customerName'] ?? row['contact'] ?? 'Person').toString();
             final total = _amount(row['totalAmount'] ?? row['amount']);
             final paid = _amount(row['paidAmount']);
