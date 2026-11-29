@@ -135,6 +135,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .fold<int>(0, (sum, row) => sum + ((row['minutes'] as num?)?.toInt() ?? 0));
     final tractorPending = khet.where((row) => row['type'] == 'TRACTOR' && _balance(row) > 0).map((row) => <String, dynamic>{...row, 'pendingKind': 'TRACTOR', 'pendingSource': 'khet'}).toList();
     final khetExpensePending = <Map<String, dynamic>>[];
+    final saleReceivables = hisabs.where((row) => row['category'] == 'Khet' && row['entryType'] == 'SALE' && _balance(row) > 0.009).map((row) => <String, dynamic>{
+      ...row,
+      'dashboardBalance': _balance(row),
+      'pendingKind': 'SALE',
+      'pendingSource': 'hisabs',
+    }).toList();
     final expensesByPerson = <String, List<Map<String, dynamic>>>{};
     for (final expense in hisabs.where((row) =>
         row['category'] == 'Khet' && row['entryType'] == 'EXPENSE')) {
@@ -192,7 +198,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'pendingKind': 'KUA_CASH',
       'pendingSource': 'khet',
     }).toList();
-    final pending=[...tractorPending,...vendorPendingAll,...khetExpensePending,...kuaCashPending]
+    final pending=[...tractorPending,...vendorPendingAll,...khetExpensePending,...saleReceivables,...kuaCashPending]
       ..sort((a,b)=>(DateTime.tryParse(a['dueDate'] as String? ?? '')??DateTime(9999))
           .compareTo(DateTime.tryParse(b['dueDate'] as String? ?? '')??DateTime(9999)));
     final pendingTotal=pending.fold<double>(0,(sum,row)=>sum+_balance(row));
@@ -306,6 +312,9 @@ class _MonthPersonLedgerScreen extends StatelessWidget {
 
   double _delta(Map<String, dynamic> row) {
     final type = row['type'];
+    if (row['entryType'] == 'SALE') {
+      return _amount(row['totalAmount'] ?? row['amount']) - _amount(row['paidAmount']);
+    }
     if (row['entryType'] == 'EXPENSE' || type == 'KHET_PURCHASE' || type == 'TRACTOR') {
       final total = _amount(row['totalAmount'] ?? row['amount'] ?? row['price']);
       return _amount(row['paidAmount']) - total;
@@ -1453,9 +1462,10 @@ class _PendingPaymentsScreenState extends State<_PendingPaymentsScreen> {
     final total = _amount(original['totalAmount'] ?? original['amount'] ?? original['price']);
     final paid = _amount(original['paidAmount']);
     final before = _amount(pendingRow['dashboardBalance'] ?? (total - paid)).clamp(0, double.infinity).toDouble();
+    final isSale = original['entryType'] == 'SALE';
     final amountController = TextEditingController();
     final noteController = TextEditingController();
-    String direction = 'Diya';
+    String direction = isSale ? 'Liya' : 'Diya';
     DateTime paymentDate = DateTime.now();
     final oldHistory = (original['payments'] as List? ?? const [])
         .whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
@@ -1476,21 +1486,27 @@ class _PendingPaymentsScreenState extends State<_PendingPaymentsScreen> {
           DropdownButtonFormField<String>(
             value: direction,
             decoration: const InputDecoration(labelText: 'Payment type'),
-            items: const [
+            items: isSale ? const [
+              DropdownMenuItem(value: 'Liya', child: Text('Buyer se paise mile')),
+              DropdownMenuItem(value: 'Diya', child: Text('Buyer ko paise wapas diye')),
+            ] : const [
               DropdownMenuItem(value: 'Diya', child: Text('Paise diye')),
               DropdownMenuItem(value: 'Liya', child: Text('Paise wapas liye')),
             ],
             onChanged: (v) => setDialog(() => direction = v ?? direction),
           ),
           TextField(controller: amountController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: direction == 'Diya' ? 'Kitne paise diye?' : 'Kitne paise wapas mile?'),
+            decoration: InputDecoration(labelText: isSale
+                ? (direction == 'Liya' ? 'Buyer se kitne paise mile?' : 'Buyer ko kitne paise wapas diye?')
+                : (direction == 'Diya' ? 'Kitne paise diye?' : 'Kitne paise wapas mile?')),
             onChanged: (_) => setDialog(() {})),
           Builder(builder: (context) {
             final entered = _amount(amountController.text);
-            final remaining = direction == 'Diya'
+            final reducesPending = isSale ? direction == 'Liya' : direction == 'Diya';
+            final remaining = reducesPending
                 ? (before - entered).clamp(0, double.infinity).toDouble()
                 : before + entered;
-            final exceeds = direction == 'Diya' && entered > before + 0.009;
+            final exceeds = reducesPending && entered > before + 0.009;
             return Container(
               width: double.infinity,
               margin: const EdgeInsets.only(top: 8, bottom: 4),
@@ -1500,7 +1516,7 @@ class _PendingPaymentsScreenState extends State<_PendingPaymentsScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Hisab: ${widget.money.format(before)} ${direction == 'Diya' ? '−' : '+'} ${widget.money.format(entered)}'),
+                Text('Hisab: ${widget.money.format(before)} ${reducesPending ? '−' : '+'} ${widget.money.format(entered)}'),
                 const SizedBox(height: 4),
                 Text(
                   exceeds ? 'Baki se zyada amount hai!' : 'Ab baki: ${widget.money.format(remaining)}',
@@ -1524,9 +1540,10 @@ class _PendingPaymentsScreenState extends State<_PendingPaymentsScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: () {
             final amount = _amount(amountController.text);
-            final limit = direction == 'Diya' ? before : paid;
+            final reducesPending = isSale ? direction == 'Liya' : direction == 'Diya';
+            final limit = reducesPending ? before : paid;
             if (amount <= 0 || amount > limit + 0.009) {
-              final label = direction == 'Diya' ? 'baki' : 'pehle diye gaye paise';
+              final label = reducesPending ? 'baki' : 'pehle diye gaye paise';
               ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('1 se ${widget.money.format(limit)} ke beech amount bharein ($label)')));
               return;
             }
@@ -1539,7 +1556,8 @@ class _PendingPaymentsScreenState extends State<_PendingPaymentsScreen> {
     if (result == null) return;
     final amount = (result['amount'] as num).toDouble();
     direction = result['direction'] as String;
-    final newPaid = direction == 'Diya' ? paid + amount : (paid - amount).clamp(0, double.infinity).toDouble();
+    final reducesPending = isSale ? direction == 'Liya' : direction == 'Diya';
+    final newPaid = reducesPending ? paid + amount : (paid - amount).clamp(0, double.infinity).toDouble();
     final storedAfter = (total - newPaid).clamp(0, double.infinity).toDouble();
     final after = (before - (direction == 'Diya' ? amount : -amount)).clamp(0, double.infinity).toDouble();
     final history = oldHistory..add({
@@ -1870,22 +1888,28 @@ class _PendingPaymentsScreenState extends State<_PendingPaymentsScreen> {
           ...widget.rows.map((row) {
             final due = DateTime.tryParse(row['dueDate']?.toString() ?? '');
             final isPurchase = row['pendingKind'] == 'PURCHASE';
+            final isSale = row['pendingKind'] == 'SALE';
             final isKhetExpense = row['pendingKind'] == 'KHET_EXPENSE';
             final isKuaCash = row['pendingKind'] == 'KUA_CASH';
+            final isSale = row['pendingKind'] == 'SALE';
             final person = (row['personName'] ?? row['vendorName'] ?? row['customerName'] ?? row['contact'] ?? 'Person').toString();
             final total = _amount(row['totalAmount'] ?? row['amount']);
             final paid = _amount(row['paidAmount']);
             return Card(
               child: ListTile(
                 title: Text(
-                  isPurchase
+                  isSale
+                      ? '${row['personName'] ?? 'Buyer'} · ${row['title'] ?? 'Sale'}'
+                      : isPurchase
                       ? '${row['vendorName'] ?? 'Shop'} · ${row['title'] ?? 'Purchase'}'
                       : isKhetExpense
                           ? '$person · ${row['title'] ?? 'Khet expense'}'
                           : (row['customerName'] ?? row['contact'] ?? 'Customer').toString(),
                 ),
                 subtitle: Text(
-                  isPurchase
+                  isSale
+                      ? 'Sale ₹${total.toStringAsFixed(0)} · Received ₹${paid.toStringAsFixed(0)} · To receive ₹${_balance(row).toStringAsFixed(0)}'
+                      : isPurchase
                       ? 'Purchase bill ₹${total.toStringAsFixed(0)} · Paid ₹${paid.toStringAsFixed(0)}'
                         '${due == null ? '' : '\nDue: ${DateFormat('dd MMM yyyy').format(due)}'}'
                       : isKuaCash
