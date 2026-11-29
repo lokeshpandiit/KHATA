@@ -7,6 +7,7 @@ class HistoryEntry {
     required this.subtitle,
     required this.date,
     this.sortDate,
+    this.sortPriority = 0,
   });
 
   final String type;
@@ -14,6 +15,7 @@ class HistoryEntry {
   final String subtitle;
   final DateTime? date;
   final DateTime? sortDate;
+  final int sortPriority;
 }
 
 /// Builds a dated activity timeline from the same records used by KHATA ledgers.
@@ -77,7 +79,8 @@ class HistoryProjection {
             if (note.isNotEmpty) note,
           ].where((part) => part.isNotEmpty).join(' · '),
           date: _parseDate(payment['date']) ?? _recordDate(record),
-          sortDate: _parseDate(payment['enteredAt']) ?? _parseDate(payment['createdAt']) ?? _parseDate(payment['date']) ?? _parseDate(record['createdAt']) ?? _recordDate(record),
+          sortDate: _parseDate(payment['enteredAt']) ?? _parseDate(payment['createdAt']) ?? _parseDate(record['createdAt']) ?? _parseDate(payment['date']) ?? _recordDate(record),
+          sortPriority: 1,
         ));
       }
     }
@@ -111,15 +114,25 @@ class HistoryProjection {
         continue;
       }
 
-      final recordType = record['entryType'] == 'EXPENSE' ? 'KHET' : 'HISAB';
+      final isSale = record['entryType'] == 'SALE';
+      final isExpense = record['entryType'] == 'EXPENSE';
+      final recordType = isExpense || isSale ? 'KHET' : 'HISAB';
+      final saleRateUnit = _value(record['saleRateUnit']).isEmpty ? 'Kg' : _value(record['saleRateUnit']);
       entries.add(HistoryEntry(
         type: recordType,
-        title: title.isEmpty ? 'Hisab' : title,
+        title: isSale ? 'बेचा · $title' : (title.isEmpty ? 'Hisab' : title),
         subtitle: [
           _value(record['category']),
           if (_value(record['personName']).isNotEmpty)
-            'Person · ${_value(record['personName'])}',
-          if (record['entryType'] == 'EXPENSE') ...[
+            '${isSale ? 'Buyer' : 'Person'} · ${_value(record['personName'])}',
+          if (isSale) ...[
+            'Quantity · ${_value(record['saleQuantityKg'])} kg',
+            'Rate · ${_money(record['saleRate'])} / $saleRateUnit',
+            if (_money(record['totalAmount'] ?? record['amount']).isNotEmpty)
+              'Total ${_money(record['totalAmount'] ?? record['amount'])}',
+            'Received ${_money(record['paidAmount'])}',
+            if (record['balance'] != null) 'To receive ${_money(record['balance'])}',
+          ] else if (isExpense) ...[
             if (_money(record['totalAmount'] ?? record['amount']).isNotEmpty)
               'Total ${_money(record['totalAmount'] ?? record['amount'])}',
             if (_money(record['paidAmount']).isNotEmpty)
@@ -207,6 +220,7 @@ class HistoryProjection {
           ].where((part) => part.isNotEmpty).join(' · '),
           date: _recordDate(record),
           sortDate: _parseDate(record['createdAt']) ?? _recordDate(record),
+          sortPriority: 2,
         ));
         continue;
       }
@@ -270,8 +284,12 @@ class HistoryProjection {
       ));
     }
 
-    entries.sort((a, b) =>
-        (b.sortDate ?? b.date ?? DateTime(0)).compareTo(a.sortDate ?? a.date ?? DateTime(0)));
+    entries.sort((a, b) {
+      final byTime = (b.sortDate ?? b.date ?? DateTime(0))
+          .compareTo(a.sortDate ?? a.date ?? DateTime(0));
+      if (byTime != 0) return byTime;
+      return b.sortPriority.compareTo(a.sortPriority);
+    });
     return entries;
   }
 }
