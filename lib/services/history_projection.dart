@@ -59,10 +59,41 @@ class HistoryProjection {
   }) {
     final entries = <HistoryEntry>[];
 
+    bool isInitialPayment(
+      Map<String, dynamic> record,
+      Map payment,
+      int index,
+    ) {
+      if (record['paidAmount'] == null ||
+          (record['totalAmount'] == null &&
+              record['entryType'] != 'EXPENSE' &&
+              record['entryType'] != 'SALE')) {
+        return false;
+      }
+      if (payment['isInitial'] == true) return true;
+      if (payment['isInitial'] == false || index != 0) return false;
+
+      // Backward compatibility for records saved before the initial-payment
+      // marker existed: the first embedded payment saved at the same instant
+      // as its parent is already represented in the parent's Paid/Balance.
+      final parentCreatedAt = _parseDate(record['createdAt']);
+      final paymentEnteredAt = _parseDate(payment['enteredAt']);
+      if (parentCreatedAt != null && paymentEnteredAt != null) {
+        return parentCreatedAt.difference(paymentEnteredAt).inMilliseconds.abs() <= 2000;
+      }
+      final paymentDate = _parseDate(payment['date']);
+      final parentDate = parentCreatedAt ?? _parseDate(record['date']);
+      if (paymentDate == null || parentDate == null) return false;
+      return parentDate.difference(paymentDate).inMilliseconds.abs() <= 2000;
+    }
+
     void addPayments(Map<String, dynamic> record, String type, String title) {
       final rawPayments = record['payments'];
       if (rawPayments is! List) return;
-      for (final payment in rawPayments.whereType<Map>()) {
+      final payments = rawPayments.whereType<Map>().toList();
+      for (var index = 0; index < payments.length; index++) {
+        final payment = payments[index];
+        if (isInitialPayment(record, payment, index)) continue;
         final amount = payment['amount'];
         final direction = _value(payment['direction']);
         final note = _value(payment['note']);
