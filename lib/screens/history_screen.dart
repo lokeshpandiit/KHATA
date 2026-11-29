@@ -37,10 +37,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = _items();
     const filters = ['All', 'HISAB', 'KHET', 'PANI', 'DOCUMENTS'];
-    return Column(
-      children: [
+    return ValueListenableBuilder<int>(
+      valueListenable: _storage.revision,
+      builder: (context, revision, child) {
+        final rows = _items();
+        return Column(
+          children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
           child: TextField(
@@ -118,7 +121,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   },
                 ),
         ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
