@@ -237,7 +237,17 @@ class _HisabScreenState extends State<HisabScreen> {
           TextField(controller: amountController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (_) => setDialog(() {}),
             decoration: InputDecoration(labelText: direction == 'Diya' ? 'Kitne paise diye?' : 'Kitne paise wapas mile?')),
-          Text('Baad mein baki ₹${(direction == 'Diya' ? before - _amount(amountController.text) : before + _amount(amountController.text)).clamp(0, double.infinity).toStringAsFixed(0)}'),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: amountController,
+            builder: (context, value, child) {
+              final entered = _amount(value.text);
+              final remaining = direction == 'Diya' ? before - entered : before + entered;
+              return Text(
+                'Baad mein baki ₹${remaining.clamp(0, double.infinity).toStringAsFixed(0)}',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              );
+            },
+          ),
           TextField(controller: noteController, decoration: const InputDecoration(labelText: 'Note (optional)')),
           OutlinedButton.icon(icon: const Icon(Icons.calendar_today),
             label: Text('Date: ${DateFormat('dd MMM yyyy').format(paymentDate)}'),
