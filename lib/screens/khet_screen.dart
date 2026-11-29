@@ -1908,8 +1908,9 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
   final _paid = TextEditingController(text: '0');
   final _note = TextEditingController();
   String _person = '';
+  String? _kuaContactId;
   final _manualPerson = TextEditingController();
-  List<String> _savedPeople = [];
+  List<Map<String, dynamic>> _savedPeople = [];
   // Kua Hisab records only the water we gave from our own well.
   static const String _direction = 'Dusre ne hamara kua chalaya';
   String _well = 'Solar';
@@ -1922,12 +1923,12 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
   }
 
 
-  List<String> _contactNames() => _storage.records('contacts')
-      .map((contact) => (contact['name'] ?? '').toString().trim())
-      .where((name) => name.isNotEmpty)
-      .toSet()
-      .toList()
-    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  List<Map<String, dynamic>> _contactRows() =>
+      _storage.records('contacts')
+          .where((contact) => (contact['name'] ?? '').toString().trim().isNotEmpty)
+          .toList()
+        ..sort((a, b) => (a['name'] ?? '').toString().toLowerCase()
+            .compareTo((b['name'] ?? '').toString().toLowerCase()));
 
   Future<void> _loadPeople() async {
     // Migrate names saved by the older Kua-only list into the shared contacts book.
@@ -1939,7 +1940,7 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
       }
     }
     if (mounted) {
-      setState(() => _savedPeople = _contactNames());
+      setState(() => _savedPeople = _contactRows());
     }
   }
 
@@ -1963,7 +1964,8 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
       await prefs.setStringList('kua_saved_people', legacy);
     }
     if (mounted) setState(() {
-      _savedPeople = _contactNames();
+      _savedPeople = _contactRows();
+      _kuaContactId = saved['id'].toString();
       _person = saved['name'].toString();
       _manualPerson.clear();
     });
@@ -2023,6 +2025,7 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
         'id': now.microsecondsSinceEpoch.toString(),
         'type': 'KUA',
         'contact': contactName,
+        'contactId': _manualPerson.text.trim().isEmpty ? _kuaContactId : null,
         'direction': _direction,
         'wellSelection': _well,
         'wellMinutes': mins,
@@ -2059,18 +2062,35 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
     body: ListView(padding: const EdgeInsets.all(16), children: [
       Row(children: [
         Expanded(child: DropdownButtonFormField<String>(
-          value: _savedPeople.contains(_person) ? _person : null,
+          initialValue: _savedPeople.any((contact) => contact['id'].toString() == _kuaContactId)
+              ? _kuaContactId : null,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Kua chalane wala (saved list)'),
+          decoration: const InputDecoration(labelText: 'Saved person / Kua chalane wala'),
           hint: const Text('Vyakti select karein'),
-          items: _savedPeople.map((name) => DropdownMenuItem(value: name, child: Text(name, overflow: TextOverflow.ellipsis))).toList(),
-          onChanged: (v) => setState(() { _person = v ?? ''; _manualPerson.clear(); }),
+          items: _savedPeople.map((contact) {
+            final name = (contact['name'] ?? '').toString();
+            final phone = (contact['phone'] ?? '').toString().trim();
+            return DropdownMenuItem<String>(
+              value: contact['id'].toString(),
+              child: Text(phone.isEmpty ? name : '$name · $phone',
+                overflow: TextOverflow.ellipsis),
+            );
+          }).toList(),
+          onChanged: (id) {
+            final matches = _savedPeople.where((contact) => contact['id'].toString() == id).toList();
+            if (matches.isEmpty) return;
+            setState(() {
+              _kuaContactId = id;
+              _person = (matches.first['name'] ?? '').toString();
+              _manualPerson.clear();
+            });
+          },
         )),
         IconButton(tooltip: 'Contact se add', onPressed: _pickPerson, icon: const Icon(Icons.contacts_outlined)),
         IconButton(tooltip: 'Naam manually add', onPressed: () => _addSavedPerson(), icon: const Icon(Icons.person_add_alt_1)),
       ]),
       const SizedBox(height: 8),
-      TextField(controller: _manualPerson, decoration: const InputDecoration(labelText: 'Ya naam manually likhein (optional)'), onChanged: (_) => setState(() => _person = '')),
+      TextField(controller: _manualPerson, decoration: const InputDecoration(labelText: 'Ya naam manually likhein (optional)'), onChanged: (_) => setState(() { _person = ''; _kuaContactId = null; })),
       const SizedBox(height: 12),
       Card(
         color: const Color(0xFFE8F5EF),
