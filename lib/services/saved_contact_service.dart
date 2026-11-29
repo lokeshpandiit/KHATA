@@ -40,7 +40,6 @@ class SavedContactService {
         return _normalizedPhone(existingPhone) == normalized;
       }
       return cleanPhone.isEmpty &&
-          existingPhone.trim().isEmpty &&
           (contact['name'] ?? '').toString().trim().toLowerCase() ==
               cleanName.toLowerCase();
     }).toList();
