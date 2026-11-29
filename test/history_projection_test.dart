@@ -172,6 +172,51 @@ void main() {
       expect(entries.any((e) => e.title == 'Payment · DAP'), isTrue);
     });
 
+    test('shows sale details and puts same-time initial payment above sale', () {
+      final entries = HistoryProjection.build(
+        hisabs: [
+          {
+            'id': 'sale-1',
+            'category': 'Khet',
+            'entryType': 'SALE',
+            'direction': 'SALE',
+            'title': 'Gehu',
+            'saleQuantityKg': 250,
+            'saleRate': 2500,
+            'saleRateUnit': 'Quintal',
+            'totalAmount': 6250,
+            'amount': '6250',
+            'paidAmount': 3000,
+            'balance': 3250,
+            'personName': 'Buyer',
+            'date': '2026-11-29T07:43:00',
+            'createdAt': '2026-11-29T07:43:00',
+            'payments': [
+              {
+                'amount': 3000,
+                'direction': 'RECEIVED',
+                'date': '2026-11-29T07:43:00',
+                'enteredAt': '2026-11-29T07:43:00',
+                'balanceBefore': 6250,
+                'balanceAfter': 3250,
+              },
+            ],
+          },
+        ],
+        khet: const [],
+        members: const [],
+        products: const [],
+      );
+
+      expect(entries.first.title, 'Payment · Gehu');
+      expect(entries.first.subtitle, contains('Remaining ₹3250'));
+      final sale = entries.singleWhere((entry) => entry.title == 'बेचा · Gehu');
+      expect(sale.type, 'KHET');
+      expect(sale.subtitle, contains('Quantity · 250 kg'));
+      expect(sale.subtitle, contains('Rate · ₹2500 / Quintal'));
+      expect(sale.subtitle, contains('To receive ₹3250'));
+    });
+
     test('uses parent date instead of inventing today when payment date is absent', () {
       final entries = HistoryProjection.build(
         hisabs: [
