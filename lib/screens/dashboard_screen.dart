@@ -287,7 +287,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 selectedMonth: _selectedMonth!,
               ),
             )),
-            child: _MetricCard(title: 'Person-to-person', value: '${activePersonCount} people · ${money.format(monthPersonAmount)}', icon: Icons.people_alt_outlined, tint: const Color(0xFFEAF0FA)),
+            child: _MetricCard(title: 'Person-to-person', value: '${activePersonCount} people\\n${money.format(monthPersonAmount)}', icon: Icons.people_alt_outlined, tint: const Color(0xFFEAF0FA)),
           )),
         ]),
         const SizedBox(height: 10),
