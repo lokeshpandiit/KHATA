@@ -1929,7 +1929,7 @@ class _PendingPaymentsScreenState extends State<_PendingPaymentsScreen> {
                           ),
                         ));
                       }
-                    : isKuaCash ? () => _recordKuaCashPayment(row) : (isKhetExpense || row['pendingKind'] == 'TRACTOR') ? () => _recordExpensePayment(row) : null,
+                    : isKuaCash ? () => _recordKuaCashPayment(row) : (isSale || isKhetExpense || row['pendingKind'] == 'TRACTOR') ? () => _recordExpensePayment(row) : null,
               ),
             );
           }),
