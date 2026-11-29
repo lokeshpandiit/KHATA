@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:record/record.dart';
 
 import '../services/saved_contact_service.dart';
+import '../services/khata_sharing_service.dart';
 import '../services/storage_backup_service.dart';
 import '../widgets/khata_widgets.dart';
 import '../widgets/voice_note_player.dart';
