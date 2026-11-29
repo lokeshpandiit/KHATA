@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../services/contact_picker_service.dart';
 import '../services/khata_sharing_service.dart';
 import '../services/storage_backup_service.dart';
@@ -6,6 +8,20 @@ import '../services/storage_backup_service.dart';
 class SavedContactService {
   static String _normalizedPhone(String value) =>
       KhataSharingService.normalizePhone(value);
+
+  /// Migrate names saved by the older Kua-only list into the shared
+  /// contacts collection before any screen displays its saved-person dropdown.
+  static Future<void> migrateLegacyKuaPeople(
+    StorageBackupService storage,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final legacyNames = prefs.getStringList('kua_saved_people') ?? [];
+    for (final name in legacyNames) {
+      if (name.trim().isNotEmpty) {
+        await save(storage, name: name.trim());
+      }
+    }
+  }
 
   static Future<Map<String, dynamic>?> pickAndSave(
     StorageBackupService storage, {
