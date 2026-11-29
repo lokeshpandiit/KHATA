@@ -213,9 +213,10 @@ class _HisabScreenState extends State<HisabScreen> {
     final total = _amount(original['totalAmount'] ?? original['amount']);
     final paid = _amount(original['paidAmount']);
     final before = (total - paid).clamp(0, double.infinity).toDouble();
+    final isSale = original['entryType'] == 'SALE';
     final amountController = TextEditingController();
     final noteController = TextEditingController();
-    String direction = 'Diya';
+    String direction = isSale ? 'Liya' : 'Diya';
     DateTime paymentDate = DateTime.now();
     final history = (original['payments'] as List? ?? const [])
         .whereType<Map>().map((entry) => Map<String, dynamic>.from(entry)).toList();
@@ -228,7 +229,10 @@ class _HisabScreenState extends State<HisabScreen> {
           DropdownButtonFormField<String>(
             value: direction,
             decoration: const InputDecoration(labelText: 'Payment type'),
-            items: const [
+            items: isSale ? const [
+              DropdownMenuItem(value: 'Liya', child: Text('Buyer se paise mile')),
+              DropdownMenuItem(value: 'Diya', child: Text('Buyer ko paise wapas diye')),
+            ] : const [
               DropdownMenuItem(value: 'Diya', child: Text('Paise diye')),
               DropdownMenuItem(value: 'Liya', child: Text('Paise wapas liye')),
             ],
@@ -236,12 +240,15 @@ class _HisabScreenState extends State<HisabScreen> {
           ),
           TextField(controller: amountController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (_) => setDialog(() {}),
-            decoration: InputDecoration(labelText: direction == 'Diya' ? 'Kitne paise diye?' : 'Kitne paise wapas mile?')),
+            decoration: InputDecoration(labelText: isSale
+                ? (direction == 'Liya' ? 'Kitne paise mile?' : 'Kitne paise wapas diye?')
+                : (direction == 'Diya' ? 'Kitne paise diye?' : 'Kitne paise wapas mile?'))),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: amountController,
             builder: (context, value, child) {
               final entered = _amount(value.text);
-              final remaining = direction == 'Diya' ? before - entered : before + entered;
+              final reducesPending = isSale ? direction == 'Liya' : direction == 'Diya';
+              final remaining = reducesPending ? before - entered : before + entered;
               return Text(
                 'Baad mein baki ₹${remaining.clamp(0, double.infinity).toStringAsFixed(0)}',
                 style: const TextStyle(fontWeight: FontWeight.w800),
@@ -265,7 +272,8 @@ class _HisabScreenState extends State<HisabScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: () {
             final amount = _amount(amountController.text);
-            final limit = direction == 'Diya' ? before : paid;
+            final reducesPending = isSale ? direction == 'Liya' : direction == 'Diya';
+            final limit = reducesPending ? before : paid;
             if (amount <= 0 || amount > limit + 0.009) {
               ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('1 se ₹${limit.toStringAsFixed(0)} ke beech amount bharein')));
               return;
@@ -280,7 +288,8 @@ class _HisabScreenState extends State<HisabScreen> {
     if (result == null) return;
     final amount = (result['amount'] as num).toDouble();
     direction = result['direction'] as String;
-    final newPaid = direction == 'Diya' ? paid + amount : paid - amount;
+    final reducesPending = isSale ? direction == 'Liya' : direction == 'Diya';
+    final newPaid = reducesPending ? paid + amount : paid - amount;
     final after = (total - newPaid).clamp(0, double.infinity).toDouble();
     history.add({
       'amount': amount,
@@ -302,6 +311,7 @@ class _HisabScreenState extends State<HisabScreen> {
   Widget _hisabCard(Map<String, dynamic> row) {
     final amount = row['amount']?.toString() ?? '';
     final isExpense = row['entryType'] == 'EXPENSE';
+    final isSale = row['entryType'] == 'SALE';
     final isPaid = row['direction'] == 'PAID' || isExpense;
     final photos = _photos(row);
     final voice = row['voice'] as String?;
@@ -325,12 +335,14 @@ class _HisabScreenState extends State<HisabScreen> {
             Text('Person: $person${(row['personPhone'] as String? ?? '').isEmpty ? '' : ' · ${row['personPhone']}'}',
               style: const TextStyle(color: Colors.black54)),
           Text(
-            isExpense ? 'Khet expense · ${row['expenseCategory'] ?? 'Other'}' : (row['category'] as String? ?? 'Other'),
+            isSale ? 'Khet sale · ${row['saleQuantityKg'] ?? 0} kg · ₹${row['saleRate'] ?? 0}/${row['saleRateUnit'] ?? 'Kg'}' : isExpense ? 'Khet expense · ${row['expenseCategory'] ?? 'Other'}' : (row['category'] as String? ?? 'Other'),
             style: const TextStyle(color: Colors.black54),
           ),
-          if (isExpense) ...[
+          if (isExpense || isSale) ...[
             Text(
-              'Paid ₹${row['paidAmount'] ?? 0} · Pending ₹${row['balance'] ?? 0} · ${_expensePlotSummary(row)}',
+              isSale
+                  ? 'Received ₹${row['paidAmount'] ?? 0} · Pending ₹${row['balance'] ?? 0}'
+                  : 'Paid ₹${row['paidAmount'] ?? 0} · Pending ₹${row['balance'] ?? 0} · ${_expensePlotSummary(row)}',
               style: const TextStyle(color: Colors.black54, fontSize: 12),
             ),
             if (_amount(row['balance'] ?? (_amount(row['totalAmount'] ?? row['amount']) - _amount(row['paidAmount']))) > 0.009 || _amount(row['paidAmount']) > 0.009)
