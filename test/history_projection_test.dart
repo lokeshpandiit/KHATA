@@ -261,8 +261,9 @@ void main() {
       expect(parent.subtitle, contains('Pending ₹500'));
       expect(entries.where((entry) => entry.title == 'Payment · Super'), hasLength(1));
       final laterPayment = entries.singleWhere((entry) => entry.title == 'Payment · Super');
-      expect(laterPayment.subtitle, contains('₹200'));
-      expect(laterPayment.subtitle, isNot(contains('₹500')));
+      expect(laterPayment.subtitle, contains('Diya · ₹200'));
+      expect(laterPayment.subtitle, contains('Before ₹500'));
+      expect(laterPayment.subtitle, contains('Remaining ₹300'));
     });
 
     test('uses parent date instead of inventing today when payment date is absent', () {
