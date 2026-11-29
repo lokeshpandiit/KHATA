@@ -6,9 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:record/record.dart';
 
-import '../services/contact_picker_service.dart';
 import '../services/saved_contact_service.dart';
-import '../services/khata_sharing_service.dart';
 import '../services/storage_backup_service.dart';
 import '../widgets/khata_widgets.dart';
 import '../widgets/voice_note_player.dart';
@@ -950,7 +948,10 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
             TextField(
               controller: _personName,
               textCapitalization: TextCapitalization.words,
-              onChanged: (_) => setState(() => _personContactId = null),
+              onChanged: (_) => setState(() {
+                _personContactId = null;
+                _personPhone.clear();
+              }),
               decoration: InputDecoration(
                 labelText: _isKhetSale ? 'Kharidne wale ka naam' : _isKhetExpense ? 'Dukaan wala / tractor wala (optional)' : 'Person name (optional)',
               ),
