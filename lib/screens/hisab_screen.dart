@@ -800,6 +800,7 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
           'direction': _category == 'Khet' ? _entryType : _direction,
           'entryType': _category == 'Khet' ? _entryType : null,
           'personName': person,
+          'personContactId': _personContactId,
           'personPhone': _personPhone.text.trim(),
           'note': _note.text.trim(),
           'photo': _photos.isEmpty ? null : _photos.first,
