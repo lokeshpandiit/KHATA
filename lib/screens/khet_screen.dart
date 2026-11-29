@@ -556,6 +556,8 @@ class _KhetScreenState extends State<KhetScreen> {
           'amount': amount,
           'direction': direction,
           'date': paymentDateIso,
+          'enteredAt': DateTime.now().toIso8601String(),
+          'isInitial': false,
           'note': result['note'],
           'balanceBefore': before,
           'balanceAfter': balance,
@@ -2312,7 +2314,7 @@ class _AddTractorWorkScreenState extends State<AddTractorWorkScreen> {
         'billPhoto': _photos.isEmpty ? null : _photos.first,
         'billPhotos': _photos,
         'note': _note.text.trim(),
-        'payments': paid > 0 ? [{'amount': paid, 'direction': 'Diya', 'date': now.toIso8601String(), 'balanceBefore': total, 'balanceAfter': balance}] : <Map<String, dynamic>>[],
+        'payments': paid > 0 ? [{'amount': paid, 'direction': 'Diya', 'date': now.toIso8601String(), 'isInitial': true, 'balanceBefore': total, 'balanceAfter': balance}] : <Map<String, dynamic>>[],
         'date': now.toIso8601String(),
       });
       if (mounted) Navigator.pop(context);
@@ -2507,7 +2509,7 @@ class _KhetPurchaseScreenState extends State<KhetPurchaseScreen> {
         'billPhotos': _billPhoto == null ? [] : [_billPhoto],
         'itemPhoto': _itemPhoto, 'itemPhotos': _itemPhoto == null ? [] : [_itemPhoto],
         'note': _note.text.trim(),
-        'payments': paid > 0 ? [{'amount': paid, 'direction': 'Diya', 'date': now.toIso8601String(), 'balanceBefore': total, 'balanceAfter': total - paid}] : [],
+        'payments': paid > 0 ? [{'amount': paid, 'direction': 'Diya', 'date': now.toIso8601String(), 'isInitial': true, 'balanceBefore': total, 'balanceAfter': total - paid}] : [],
         'createdAt': now.toIso8601String()
       });
       if (mounted) Navigator.pop(context);
