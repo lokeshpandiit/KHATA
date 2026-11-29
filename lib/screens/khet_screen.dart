@@ -1931,14 +1931,7 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
             .compareTo((b['name'] ?? '').toString().toLowerCase()));
 
   Future<void> _loadPeople() async {
-    // Migrate names saved by the older Kua-only list into the shared contacts book.
-    final prefs = await SharedPreferences.getInstance();
-    final legacyNames = prefs.getStringList('kua_saved_people') ?? [];
-    for (final name in legacyNames) {
-      if (name.trim().isNotEmpty) {
-        await SavedContactService.save(_storage, name: name.trim());
-      }
-    }
+    await SavedContactService.migrateLegacyKuaPeople(_storage);
     if (mounted) {
       setState(() => _savedPeople = _contactRows());
     }
