@@ -208,13 +208,61 @@ void main() {
         products: const [],
       );
 
-      expect(entries.first.title, 'Payment · Gehu');
-      expect(entries.first.subtitle, contains('Remaining ₹3250'));
-      final sale = entries.singleWhere((entry) => entry.title == 'बेचा · Gehu');
+      expect(entries, hasLength(1));
+      final sale = entries.single;
+      expect(sale.title, 'बेचा · Gehu');
       expect(sale.type, 'KHET');
       expect(sale.subtitle, contains('Quantity · 250 kg'));
       expect(sale.subtitle, contains('Rate · ₹2500 / Quintal'));
+      expect(sale.subtitle, contains('Received ₹3000'));
       expect(sale.subtitle, contains('To receive ₹3250'));
+    });
+
+    test('keeps the payment made during the original save inside the parent history card', () {
+      final entries = HistoryProjection.build(
+        hisabs: const [],
+        khet: [
+          {
+            'id': 'tractor-initial-payment',
+            'type': 'TRACTOR',
+            'title': 'Super',
+            'totalAmount': 1000,
+            'paidAmount': 500,
+            'balance': 500,
+            'date': '2026-11-29T11:25:00',
+            'createdAt': '2026-11-29T11:25:00',
+            'payments': [
+              {
+                'amount': 500,
+                'direction': 'Diya',
+                'date': '2026-11-29T11:25:00',
+                'isInitial': true,
+                'balanceBefore': 1000,
+                'balanceAfter': 500,
+              },
+              {
+                'amount': 200,
+                'direction': 'Diya',
+                'date': '2026-11-29T11:35:00',
+                'enteredAt': '2026-11-29T11:35:00',
+                'isInitial': false,
+                'balanceBefore': 500,
+                'balanceAfter': 300,
+              },
+            ],
+          },
+        ],
+        members: const [],
+        products: const [],
+      );
+
+      final parent = entries.singleWhere((entry) => entry.title == 'Super');
+      expect(parent.subtitle, contains('Paid ₹500'));
+      expect(parent.subtitle, contains('Pending ₹500'));
+      expect(entries.where((entry) => entry.title == 'Payment · Super'), hasLength(1));
+      final laterPayment = entries.singleWhere((entry) => entry.title == 'Payment · Super');
+      expect(laterPayment.subtitle, contains('₹200'));
+      expect(laterPayment.subtitle, isNot(contains('₹500')));
     });
 
     test('uses parent date instead of inventing today when payment date is absent', () {
