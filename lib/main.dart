@@ -8,11 +8,13 @@ import 'screens/history_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/voice_notes_screen.dart';
 import 'services/storage_backup_service.dart';
+import 'services/saved_contact_service.dart';
 import 'services/farm_reminder_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await StorageBackupService.instance.initialize();
+  await SavedContactService.migrateLegacyKuaPeople(StorageBackupService.instance);
   await FarmReminderService.initialize();
   runApp(const KhataApp());
 }
