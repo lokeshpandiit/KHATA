@@ -396,18 +396,28 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
   final _personPhone = TextEditingController();
   final _customCategory = TextEditingController();
   final _paidAmount = TextEditingController(text: '0');
+  final _saleQuantityKg = TextEditingController();
+  final _saleRate = TextEditingController();
   final List<String> _photos = [];
   late String _category = widget.initialCategory;
   String _direction = 'RECEIVED';
   String _entryType = 'RECEIVED';
   String _expenseCategory = 'Tractor';
   String _tractorWork = 'Bijai';
+  String _saleRateUnit = 'Kg';
   String? _plotId;
   String _plotScope = 'KHET';
   final List<String> _plotIds = [];
   DateTime _entryDate = DateTime.now();
 
   bool get _isKhetExpense => _category == 'Khet' && _entryType == 'EXPENSE';
+  bool get _isKhetSale => _category == 'Khet' && _entryType == 'SALE';
+
+  double get _saleTotal {
+    final quantityKg = double.tryParse(_saleQuantityKg.text.trim()) ?? 0;
+    final rate = double.tryParse(_saleRate.text.trim()) ?? 0;
+    return quantityKg * rate / (_saleRateUnit == 'Quintal' ? 100 : 1);
+  }
   String? _voice;
   String? _callRecording;
   bool _recording = false;
@@ -422,6 +432,8 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
     _personPhone.dispose();
     _customCategory.dispose();
     _paidAmount.dispose();
+    _saleQuantityKg.dispose();
+    _saleRate.dispose();
     _recorder.dispose();
     super.dispose();
   }
@@ -659,70 +671,60 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
   Future<void> _save() async {
     if (_saving) return;
     final savedCategory = _category == 'Custom' ? _customCategory.text.trim() : _category.trim();
-    if (savedCategory.isEmpty) {
-      _error('Category ka naam likhein');
-      return;
-    }
-
+    if (savedCategory.isEmpty) { _error('Category ka naam likhein'); return; }
     final isExpense = _isKhetExpense;
-    final total = double.tryParse(_amount.text.trim()) ?? 0;
+    final isSale = _isKhetSale;
+    final total = isSale ? _saleTotal : (double.tryParse(_amount.text.trim()) ?? 0);
     final paid = double.tryParse(_paidAmount.text.trim().isEmpty ? '0' : _paidAmount.text.trim()) ?? 0;
     final person = _personName.text.trim();
     final expenseTitle = _title.text.trim().isNotEmpty
         ? _title.text.trim()
         : (_expenseCategory == 'Tractor' ? _tractorWork : _expenseCategory);
 
-    if (!isExpense && _category == 'Khet') {
-      if (person.isEmpty) {
-        _error('Paise lene ya dene par vyakti ka naam zaroor bharein');
-        return;
-      }
-      if (total <= 0) {
-        _error('Paise lene ya dene ki sahi rakam bharein');
-        return;
-      }
+    if (!isExpense && !isSale && _category == 'Khet') {
+      if (person.isEmpty) { _error('Paise lene ya dene par vyakti ka naam zaroor bharein'); return; }
+      if (total <= 0) { _error('Paise lene ya dene ki sahi rakam bharein'); return; }
     }
-
-    if (isExpense) {
-      if (expenseTitle.isEmpty || total <= 0 || paid < 0 || paid > total) {
-        _error('Kharcha ka naam, total amount aur paid amount sahi bharein');
-        return;
+    if (isSale) {
+      if (_title.text.trim().isEmpty ||
+          (double.tryParse(_saleQuantityKg.text.trim()) ?? 0) <= 0 ||
+          (double.tryParse(_saleRate.text.trim()) ?? 0) <= 0 ||
+          total <= 0 || paid < 0 || paid > total) {
+        _error('Bechi hui cheez, kg, rate aur mili hui payment sahi bharein'); return;
       }
       if (total - paid > 0.009 && person.isEmpty) {
-        _error('Udhar baaki hai to kisko dena hai, us vyakti ka naam zaroor bharein');
-        return;
+        _error('Payment baaki hai to kharidne wale ka naam bharein'); return;
+      }
+    }
+    if (isExpense) {
+      if (expenseTitle.isEmpty || total <= 0 || paid < 0 || paid > total) {
+        _error('Kharcha ka naam, total amount aur paid amount sahi bharein'); return;
+      }
+      if (total - paid > 0.009 && person.isEmpty) {
+        _error('Udhar baaki hai to kisko dena hai, us vyakti ka naam zaroor bharein'); return;
       }
       if (_expenseCategory != 'Rassi / Samaan' && _plotScope == 'SINGLE' && _plotId == null) {
-        _error('Ek killa select karein, ya poora khet choose karein');
-        return;
+        _error('Ek killa select karein, ya poora khet choose karein'); return;
       }
       if (_expenseCategory != 'Rassi / Samaan' && _plotScope == 'MULTIPLE' && _plotIds.isEmpty) {
-        _error('Kam se kam ek killa select karein');
-        return;
+        _error('Kam se kam ek killa select karein'); return;
       }
     }
 
     setState(() => _saving = true);
     try {
       final now = DateTime.now();
-      final entryDate = DateTime(
-        _entryDate.year,
-        _entryDate.month,
-        _entryDate.day,
-        now.hour,
-        now.minute,
-      );
+      final entryDate = DateTime(_entryDate.year, _entryDate.month, _entryDate.day, now.hour, now.minute);
       final id = now.microsecondsSinceEpoch.toString();
-
-      if (isExpense) {
+      if (isExpense || isSale) {
         await _storage.addRecord('hisabs', {
           'id': id,
           'category': 'Khet',
-          'entryType': 'EXPENSE',
-          'direction': 'EXPENSE',
-          'expenseCategory': _expenseCategory,
-          'workType': _expenseCategory == 'Tractor' ? _tractorWork : null,
-          'title': expenseTitle,
+          'entryType': isSale ? 'SALE' : 'EXPENSE',
+          'direction': isSale ? 'SALE' : 'EXPENSE',
+          'expenseCategory': isSale ? 'Sale' : _expenseCategory,
+          'workType': !isSale && _expenseCategory == 'Tractor' ? _tractorWork : null,
+          'title': isSale ? _title.text.trim() : expenseTitle,
           'amount': total.toString(),
           'totalAmount': total,
           'price': total,
@@ -731,14 +733,15 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
           'status': paid >= total ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'PENDING'),
           'personName': person,
           'personPhone': _personPhone.text.trim(),
-          'plotScope': _expenseCategory == 'Rassi / Samaan' ? 'KHET' : _plotScope,
-          'plotId': _expenseCategory != 'Rassi / Samaan' && _plotScope == 'SINGLE' ? _plotId : null,
-          'plotIds': _expenseCategory != 'Rassi / Samaan' && _plotScope == 'MULTIPLE'
-              ? List<String>.from(_plotIds)
-              : <String>[],
-          'plotLabelsSnapshot': _expenseCategory != 'Rassi / Samaan' && _plotScope == 'MULTIPLE'
+          'saleQuantityKg': isSale ? (double.tryParse(_saleQuantityKg.text.trim()) ?? 0) : null,
+          'saleRate': isSale ? (double.tryParse(_saleRate.text.trim()) ?? 0) : null,
+          'saleRateUnit': isSale ? _saleRateUnit : null,
+          'plotScope': isSale ? null : (_expenseCategory == 'Rassi / Samaan' ? 'KHET' : _plotScope),
+          'plotId': !isSale && _expenseCategory != 'Rassi / Samaan' && _plotScope == 'SINGLE' ? _plotId : null,
+          'plotIds': !isSale && _expenseCategory != 'Rassi / Samaan' && _plotScope == 'MULTIPLE' ? List<String>.from(_plotIds) : <String>[],
+          'plotLabelsSnapshot': !isSale && _expenseCategory != 'Rassi / Samaan' && _plotScope == 'MULTIPLE'
               ? _selectedPlotLabels()
-              : _expenseCategory != 'Rassi / Samaan' && _plotScope == 'SINGLE' && _plotId != null
+              : !isSale && _expenseCategory != 'Rassi / Samaan' && _plotScope == 'SINGLE' && _plotId != null
                   ? [
                       for (final plot in _ownedPlots.where((plot) => plot['id'] == _plotId))
                         currentCropForPlot(_storage, _plotId).isEmpty
@@ -751,10 +754,16 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
           'photos': _photos,
           'voice': _voice,
           'callRecording': _callRecording,
-          'payments': paid > 0
-              ? [{'amount': paid, 'direction': 'PAID', 'date': entryDate.toIso8601String(), 'balanceBefore': total, 'balanceAfter': (total - paid).clamp(0, double.infinity)}]
-              : <Map<String, dynamic>>[],
+          'payments': paid > 0 ? [{
+            'amount': paid,
+            'direction': isSale ? 'RECEIVED' : 'PAID',
+            'date': entryDate.toIso8601String(),
+            'enteredAt': now.toIso8601String(),
+            'balanceBefore': total,
+            'balanceAfter': (total - paid).clamp(0, double.infinity),
+          }] : <Map<String, dynamic>>[],
           'date': entryDate.toIso8601String(),
+          'createdAt': now.toIso8601String(),
         });
       } else {
         await _storage.addRecord('hisabs', {
@@ -790,7 +799,7 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
     if (!formCategories.contains(widget.initialCategory)) {
       formCategories.insert(formCategories.length - 1, widget.initialCategory);
     }
-    final amountValue = double.tryParse(_amount.text.trim()) ?? 0;
+    final amountValue = _isKhetSale ? _saleTotal : (double.tryParse(_amount.text.trim()) ?? 0);
     final paidValue = double.tryParse(_paidAmount.text.trim()) ?? 0;
     final pendingValue = (amountValue - paidValue).clamp(0, double.infinity).toDouble();
 
@@ -826,6 +835,7 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
                 DropdownMenuItem(value: 'RECEIVED', child: Text('Paise liye')),
                 DropdownMenuItem(value: 'PAID', child: Text('Paise diye')),
                 DropdownMenuItem(value: 'EXPENSE', child: Text('Khareeda / Kharcha')),
+                DropdownMenuItem(value: 'SALE', child: Text('Becha / Sell')),
               ],
               onChanged: (value) => setState(() => _entryType = value ?? _entryType),
             ),
@@ -839,6 +849,7 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
                 DropdownMenuItem(value: 'Tractor', child: Text('Tractor ka kaam')),
                 DropdownMenuItem(value: 'Dawai', child: Text('Dawai')),
                 DropdownMenuItem(value: 'Khaad', child: Text('Khaad')),
+                DropdownMenuItem(value: 'Beej', child: Text('Beej / Seeds')),
                 DropdownMenuItem(value: 'Diesel', child: Text('Diesel')),
                 DropdownMenuItem(value: 'Rassi / Samaan', child: Text('Rassi / Samaan')),
                 DropdownMenuItem(value: 'Pani / Sinchai', child: Text('Pani / Sinchai')),
@@ -881,18 +892,18 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
             const SizedBox(height: 10),
             _plotScopeFields(),
             const SizedBox(height: 10),
+          ] else if (_isKhetSale) ...[
+            TextField(controller: _title, textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Kya becha? (fasal / samaan ka naam)')),
           ] else ...[
-            TextField(
-              controller: _title,
-              decoration: const InputDecoration(labelText: 'Title (optional)'),
-            ),
+            TextField(controller: _title, decoration: const InputDecoration(labelText: 'Title (optional)')),
           ],
           if (showPerson) ...[
             TextField(
               controller: _personName,
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(
-                labelText: _isKhetExpense ? 'Dukaan wala / tractor wala (optional)' : 'Person name (optional)',
+                labelText: _isKhetSale ? 'Kharidne wale ka naam' : _isKhetExpense ? 'Dukaan wala / tractor wala (optional)' : 'Person name (optional)',
               ),
             ),
             const SizedBox(height: 8),
@@ -905,27 +916,53 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
               Text('Phone: ${_personPhone.text}', style: const TextStyle(color: Colors.black54)),
             const SizedBox(height: 12),
           ],
-          TextField(
-            controller: _amount,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: _isKhetExpense ? 'Total kharcha / bill (₹)' : 'Amount (₹, optional)',
+          if (!_isKhetSale)
+            TextField(
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(labelText: _isKhetExpense ? 'Total kharcha / bill (₹)' : 'Amount (₹, optional)'),
             ),
-          ),
-          if (_isKhetExpense) ...[
+          if (_isKhetSale) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: TextField(controller: _saleQuantityKg,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Kitne Kg becha?'))),
+              const SizedBox(width: 10),
+              Expanded(child: TextField(controller: _saleRate,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Rate (₹)'))),
+            ]),
+            DropdownButtonFormField<String>(
+              initialValue: _saleRateUnit,
+              decoration: const InputDecoration(labelText: 'Rate kis hisaab se?'),
+              items: const [
+                DropdownMenuItem(value: 'Kg', child: Text('Per Kg')),
+                DropdownMenuItem(value: 'Quintal', child: Text('Per Quintal')),
+              ],
+              onChanged: (value) => setState(() => _saleRateUnit = value ?? _saleRateUnit),
+            ),
+            Card(child: ListTile(
+              title: Text('Total sale: ₹${amountValue.toStringAsFixed(2)}'),
+              subtitle: Text('Rate: ₹${(double.tryParse(_saleRate.text.trim()) ?? 0).toStringAsFixed(2)} / ${_saleRateUnit == 'Kg' ? 'Kg' : 'Quintal'}'),
+            )),
+          ],
+          if (_isKhetExpense || _isKhetSale) ...[
             const SizedBox(height: 10),
             TextField(
               controller: _paidAmount,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Abhi kitne paise diye? (₹)'),
+              decoration: InputDecoration(labelText: _isKhetSale ? 'Abhi kitne paise mile? (₹)' : 'Abhi kitne paise diye? (₹)'),
             ),
             const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Baaki dena hai: ₹${pendingValue.toStringAsFixed(0)}',
+                _isKhetSale ? 'Baaki lena hai: ₹${pendingValue.toStringAsFixed(0)}' : 'Baaki dena hai: ₹${pendingValue.toStringAsFixed(0)}',
                 style: TextStyle(fontWeight: FontWeight.w800, color: pendingValue > 0 ? Colors.red : Colors.green),
               ),
             ),
@@ -1005,7 +1042,9 @@ class _AddHisabScreenState extends State<AddHisabScreen> {
           Text(
             _isKhetExpense
                 ? 'Total kharcha poora record hoga; paid aur baki alag track honge.'
-                : 'All fields are optional. Save even an attachment-only entry.',
+                : _isKhetSale
+                    ? 'Bechi hui quantity, per Kg/Quintal rate, total aur mili payment alag track hogi.'
+                    : 'All fields are optional. Save even an attachment-only entry.',
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.black54, fontSize: 12),
           ),
