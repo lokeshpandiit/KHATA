@@ -132,16 +132,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final amount = _amount(row['amount']);
       return row['direction'] == 'PAID' ? amount : -amount;
     }
-    final netByPerson = <String, double>{};
+    final personPositiveFlows = <String, double>{};
+    final personNegativeFlows = <String, double>{};
     for (final row in monthPersonRows) {
       final name = (row['personName'] ?? '').toString().trim().toLowerCase();
       if (name.isEmpty) continue;
-      netByPerson.update(name, (value) => value + personLedgerDelta(row),
-          ifAbsent: () => personLedgerDelta(row));
+      final movement = personLedgerDelta(row);
+      if (movement > 0) {
+        personPositiveFlows.update(name, (value) => value + movement,
+            ifAbsent: () => movement);
+      } else if (movement < 0) {
+        personNegativeFlows.update(name, (value) => value + movement.abs(),
+            ifAbsent: () => movement.abs());
+      }
     }
-    // Show the sum of each person's net balance, not gross transaction turnover.
-    final monthPersonAmount = netByPerson.values.fold<double>(
-      0, (sum, net) => sum + net.abs(),
+    // Count only the larger direction for each person, avoiding double-counting
+    // when money is both given and returned. Detailed net balances stay unchanged.
+    final personNames = <String>{
+      ...personPositiveFlows.keys,
+      ...personNegativeFlows.keys,
+    };
+    final monthPersonAmount = personNames.fold<double>(
+      0,
+      (sum, name) {
+        final positive = personPositiveFlows[name] ?? 0;
+        final negative = personNegativeFlows[name] ?? 0;
+        return sum + (positive > negative ? positive : negative);
+      },
     );
     final expenseRows = <Map<String, dynamic>>[
       ...khet.where(_isKhetCostRecord),
