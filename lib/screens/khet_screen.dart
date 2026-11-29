@@ -2624,13 +2624,17 @@ class _KhetPurchaseScreenState extends State<KhetPurchaseScreen> {
               labelText: 'Saved person / dukaan wale',
               hintText: savedVendors.isEmpty ? 'Pehle shop save/pick karein' : 'Dukaan chunein',
             ),
-            items: savedVendors.map((c) => DropdownMenuItem(
-              value: c['id'].toString(),
-              child: Text(
-                (c['name'] ?? '').toString() +
-                ((c['phone'] ?? '').toString().trim().isEmpty
-                  ? '' : ' · ${c['phone']}'),
-            )).toList(),
+            items: savedVendors.map((c) {
+              final name = (c['name'] ?? '').toString();
+              final phone = (c['phone'] ?? '').toString().trim();
+              return DropdownMenuItem<String>(
+                value: c['id'].toString(),
+                child: Text(
+                  phone.isEmpty ? name : '$name · $phone',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              );
+            }).toList(),
             onChanged: (v) => setState(() => _vendorId = v),
           );
         }),
