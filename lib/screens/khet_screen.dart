@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/contact_picker_service.dart';
 import '../services/khata_sharing_service.dart';
 import '../services/storage_backup_service.dart';
+import '../services/saved_contact_service.dart';
 import '../widgets/khata_widgets.dart';
 import '../widgets/plot_selector.dart';
 import '../widgets/multi_plot_selector.dart';
@@ -1021,22 +1022,9 @@ class _AddPaniScreenState extends State<AddPaniScreen> {
 
   Future<void> _pickContact() async {
     try {
-      final picked = await ContactPickerService.pickPhoneContact();
-      if (picked == null) return;
-      final phone = KhataSharingService.normalizePhone(picked['phone']!);
-      final existing = _contacts.where((item) =>
-        KhataSharingService.normalizePhone((item['phone'] ?? '').toString()) == phone).toList();
-      if (existing.isNotEmpty) {
-        setState(() => _contactId = existing.first['id'] as String);
-      } else {
-        final now = DateTime.now();
-        final id = now.microsecondsSinceEpoch.toString();
-        await _storage.addRecord('contacts', {
-          'id': id, 'name': picked['name'], 'phone': picked['phone'],
-          'date': now.toIso8601String(),
-        });
-        if (mounted) setState(() => _contactId = id);
-      }
+      final contact = await SavedContactService.pickAndSave(_storage);
+      if (contact == null || !mounted) return;
+      setState(() => _contactId = contact['id'].toString());
     } catch (error) {
       _error('Could not select phone contact: ' + error.toString());
     }
@@ -1934,15 +1922,31 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
   }
 
 
+  List<String> _contactNames() => _storage.records('contacts')
+      .map((contact) => (contact['name'] ?? '').toString().trim())
+      .where((name) => name.isNotEmpty)
+      .toSet()
+      .toList()
+    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
   Future<void> _loadPeople() async {
+    // Migrate names saved by the older Kua-only list into the shared contacts book.
     final prefs = await SharedPreferences.getInstance();
-    if (mounted) setState(() => _savedPeople = prefs.getStringList('kua_saved_people') ?? []);
+    final legacyNames = prefs.getStringList('kua_saved_people') ?? [];
+    for (final name in legacyNames) {
+      if (name.trim().isNotEmpty) {
+        await SavedContactService.save(_storage, name: name.trim());
+      }
+    }
+    if (mounted) {
+      setState(() => _savedPeople = _contactNames());
+    }
   }
 
   Future<void> _addSavedPerson({String? name}) async {
     final controller = TextEditingController(text: name ?? '');
     final value = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Kua chalane wale ka naam add karein'),
+      title: const Text('Vyakti ka naam add karein'),
       content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(labelText: 'Naam')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
@@ -1951,17 +1955,35 @@ class _AddKuaHisabScreenState extends State<AddKuaHisabScreen> {
     ));
     controller.dispose();
     if (value == null || value.trim().isEmpty) return;
+    final saved = await SavedContactService.save(_storage, name: value.trim());
     final prefs = await SharedPreferences.getInstance();
-    final list = prefs.getStringList('kua_saved_people') ?? [];
-    if (!list.any((n) => n.toLowerCase() == value.trim().toLowerCase())) list.add(value.trim());
-    await prefs.setStringList('kua_saved_people', list);
-    if (mounted) setState(() { _savedPeople=list; _person=value.trim(); _manualPerson.clear(); });
+    final legacy = prefs.getStringList('kua_saved_people') ?? [];
+    if (!legacy.any((n) => n.toLowerCase() == saved['name'].toString().toLowerCase())) {
+      legacy.add(saved['name'].toString());
+      await prefs.setStringList('kua_saved_people', legacy);
+    }
+    if (mounted) setState(() {
+      _savedPeople = _contactNames();
+      _person = saved['name'].toString();
+      _manualPerson.clear();
+    });
   }
 
   Future<void> _pickPerson() async {
     try {
-      final p = await ContactPickerService.pickPhoneContact();
-      if (p != null && mounted) await _addSavedPerson(name: (p['name'] ?? '').toString());
+      final saved = await SavedContactService.pickAndSave(_storage);
+      if (saved == null || !mounted) return;
+      final prefs = await SharedPreferences.getInstance();
+      final legacy = prefs.getStringList('kua_saved_people') ?? [];
+      if (!legacy.any((n) => n.toLowerCase() == saved['name'].toString().toLowerCase())) {
+        legacy.add(saved['name'].toString());
+        await prefs.setStringList('kua_saved_people', legacy);
+      }
+      setState(() {
+        _savedPeople = _contactNames();
+        _person = saved['name'].toString();
+        _manualPerson.clear();
+      });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Contact select nahi hua: $e')));
     }
@@ -2130,16 +2152,24 @@ class _AddTractorWorkScreenState extends State<AddTractorWorkScreen> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  String? _customerContactId;
+
+  List<Map<String, dynamic>> get _savedContacts => _storage.records('contacts');
+
+  void _selectCustomer(Map<String, dynamic>? contact) {
+    if (contact == null) return;
+    setState(() {
+      _customerContactId = contact['id'].toString();
+      _customerName = (contact['name'] ?? '').toString();
+      _ownerNameController.text = _customerName ?? '';
+      _customerPhone = (contact['phone'] ?? '').toString();
+    });
+  }
+
   Future<void> _pickCustomer() async {
     try {
-      final picked = await ContactPickerService.pickPhoneContact();
-      if (picked != null && mounted) {
-        setState(() {
-          _customerName = picked['name'];
-          _ownerNameController.text = picked['name'] ?? '';
-          _customerPhone = picked['phone'];
-        });
-      }
+      final contact = await SavedContactService.pickAndSave(_storage);
+      if (contact != null && mounted) _selectCustomer(contact);
     } catch (error) {
       _error('Could not pick customer: $error');
     }
@@ -2293,6 +2323,7 @@ class _AddTractorWorkScreenState extends State<AddTractorWorkScreen> {
         'type': 'TRACTOR',
         'customerName': _customerName,
         'ownerName': _customerName,
+        'customerContactId': _customerContactId,
         'customerPhone': (_customerPhone ?? '').trim().isEmpty ? null : _customerPhone,
         'plotScope': _plotScope,
         'plotId': _plotScope == 'SINGLE' ? _plotId : null,
@@ -2331,24 +2362,54 @@ class _AddTractorWorkScreenState extends State<AddTractorWorkScreen> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        TextField(
-          controller: _ownerNameController,
-          textCapitalization: TextCapitalization.words,
+        DropdownButtonFormField<String>(
+          initialValue: _savedContacts.any((contact) => contact['id'].toString() == _customerContactId)
+              ? _customerContactId : null,
+          isExpanded: true,
           decoration: const InputDecoration(
-            labelText: 'Tractor malik ka naam',
-            hintText: 'Naam manually likhein',
+            labelText: 'Saved person / Tractor malik',
             prefixIcon: Icon(Icons.person_outline),
           ),
-          onChanged: (value) => _customerName = value.trim(),
+          hint: const Text('Dropdown se vyakti chunein'),
+          items: _savedContacts.map((contact) => DropdownMenuItem(
+            value: contact['id'].toString(),
+            child: Text(
+              (contact['name'] ?? '').toString() +
+              ((contact['phone'] ?? '').toString().trim().isEmpty
+                ? '' : ' · ${contact['phone']}'),
+              overflow: TextOverflow.ellipsis,
+            ),
+          )).toList(),
+          onChanged: (id) {
+            final match = _savedContacts.where((contact) => contact['id'].toString() == id).toList();
+            if (match.isNotEmpty) _selectCustomer(match.first);
+          },
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: _pickCustomer,
           icon: const Icon(Icons.contacts_outlined),
-          label: Text(_customerPhone == null || _customerPhone!.isEmpty
-              ? 'Contact se Tractor Malik select karein'
-              : 'Contact: $_customerName · $_customerPhone'),
+          label: const Text('Phone Contacts se naya / saved person chunein'),
         ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _ownerNameController,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Ya naam manually likhein',
+            prefixIcon: Icon(Icons.edit_outlined),
+          ),
+          onChanged: (value) => setState(() {
+            _customerName = value.trim();
+            _customerContactId = null;
+            _customerPhone = null;
+          }),
+        ),
+        if ((_customerPhone ?? '').isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Phone: $_customerPhone', style: const TextStyle(color: Colors.black54)),
+          ),
         const SizedBox(height: 12),
         _tractorPlotScopeFields(),
         const SizedBox(height: 12),
@@ -2416,21 +2477,8 @@ class _KhetPurchaseScreenState extends State<KhetPurchaseScreen> {
   }
   Future<void> _pickVendor() async {
     try {
-      final picked = await ContactPickerService.pickPhoneContact();
-      if (picked == null) return;
-      final phone = KhataSharingService.normalizePhone((picked['phone'] ?? '').toString());
-      final existing = contacts.where((c) =>
-        KhataSharingService.normalizePhone((c['phone'] ?? '').toString()) == phone).toList();
-      if (existing.isNotEmpty) {
-        setState(() => _vendorId = existing.first['id'].toString());
-        return;
-      }
-      final id = DateTime.now().microsecondsSinceEpoch.toString();
-      await _storage.addRecord('contacts', {
-        'id': id, 'name': picked['name'], 'phone': picked['phone'],
-        'date': DateTime.now().toIso8601String(), 'contactType': 'FARM_VENDOR'
-      });
-      if (mounted) setState(() => _vendorId = id);
+      final contact = await SavedContactService.pickAndSave(_storage, contactType: 'FARM_VENDOR');
+      if (contact != null && mounted) setState(() => _vendorId = contact['id'].toString());
     } catch (e) { _error('Contact select nahi hua: $e'); }
   }
   Future<void> _manualVendor() async {
@@ -2455,12 +2503,13 @@ class _KhetPurchaseScreenState extends State<KhetPurchaseScreen> {
     );
     name.dispose(); phone.dispose();
     if (result == null || (result['name'] ?? '').isEmpty) return;
-    final id = DateTime.now().microsecondsSinceEpoch.toString();
-    await _storage.addRecord('contacts', {
-      'id': id, 'name': result['name'], 'phone': result['phone'],
-      'date': DateTime.now().toIso8601String(), 'contactType': 'FARM_VENDOR'
-    });
-    if (mounted) setState(() => _vendorId = id);
+    final saved = await SavedContactService.save(
+      _storage,
+      name: result['name']!,
+      phone: result['phone']!,
+      contactType: 'FARM_VENDOR',
+    );
+    if (mounted) setState(() => _vendorId = saved['id'].toString());
   }
   Future<void> _date(bool due) async {
     final now = DateTime.now();
@@ -2562,10 +2611,9 @@ class _KhetPurchaseScreenState extends State<KhetPurchaseScreen> {
         OutlinedButton.icon(onPressed: _pickVendor, icon: const Icon(Icons.contacts),
           label: Text(selected.isEmpty ? 'Phone contact se shop/person' : 'Selected: ${selected.first['name']}')),
         Builder(builder: (context) {
-          final savedVendors = contacts.where((c) =>
-            c['contactType'] == 'FARM_VENDOR' ||
-            _entries.any((e) => e['type'] == 'KHET_PURCHASE' && e['vendorId'] == c['id'])
-          ).toList()
+          // Use the shared KHATA contact book so people saved in Pani,
+          // Tractor and Person-to-person ledgers are reusable here too.
+          final savedVendors = contacts.toList()
             ..sort((a, b) => (a['name'] ?? '').toString().toLowerCase()
               .compareTo((b['name'] ?? '').toString().toLowerCase()));
           final validVendorId = savedVendors.any((c) => c['id'].toString() == _vendorId)
@@ -2573,7 +2621,7 @@ class _KhetPurchaseScreenState extends State<KhetPurchaseScreen> {
           return DropdownButtonFormField<String>(
             initialValue: validVendorId,
             decoration: InputDecoration(
-              labelText: 'Saved dukaan wale — dropdown se chunein',
+              labelText: 'Saved person / dukaan wale',
               hintText: savedVendors.isEmpty ? 'Pehle shop save/pick karein' : 'Dukaan chunein',
             ),
             items: savedVendors.map((c) => DropdownMenuItem(
