@@ -310,39 +310,6 @@ class _DocumentsScreenState extends State<DocumentsScreen>
     }
   }
 
-  Widget _sidePhoto(String label, String? path, VoidCallback onAdd) => InkWell(
-        onTap: path == null ? onAdd : () => _preview(path),
-        child: Container(
-          height: 112,
-          decoration: BoxDecoration(
-            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: path == null
-              ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Icon(Icons.add_a_photo_outlined),
-                  const SizedBox(height: 6),
-                  Text('Add $label'),
-                ])
-              : Stack(fit: StackFit.expand, children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(11),
-                    child: Image.file(File(path), fit: BoxFit.cover)),
-                  Positioned(left: 6, bottom: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
-                      child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 11)),
-                    )),
-                  Positioned(right: 0, top: 0,
-                    child: IconButton(
-                      tooltip: 'Replace $label photo',
-                      onPressed: onAdd,
-                      icon: const Icon(Icons.edit, color: Colors.white),
-                    )),
-                ]),
-        ),
-      );
-
   void _preview(String path) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -775,6 +742,39 @@ class _MemberDocumentsScreenState extends State<MemberDocumentsScreen> {
                     ),
             ),
           ],
+        ),
+      );
+
+  Widget _sidePhoto(String label, String? path, VoidCallback onAdd) => InkWell(
+        onTap: path == null ? onAdd : () => _preview(path),
+        child: Container(
+          height: 112,
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: path == null
+              ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.add_a_photo_outlined),
+                  const SizedBox(height: 6),
+                  Text('Add $label'),
+                ])
+              : Stack(fit: StackFit.expand, children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(11),
+                    child: Image.file(File(path), fit: BoxFit.cover)),
+                  Positioned(left: 6, bottom: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
+                      child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 11)),
+                    )),
+                  Positioned(right: 0, top: 0,
+                    child: IconButton(
+                      tooltip: 'Replace $label photo',
+                      onPressed: onAdd,
+                      icon: const Icon(Icons.edit, color: Colors.white),
+                    )),
+                ]),
         ),
       );
 
