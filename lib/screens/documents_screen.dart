@@ -310,6 +310,39 @@ class _DocumentsScreenState extends State<DocumentsScreen>
     }
   }
 
+  Widget _sidePhoto(String label, String? path, VoidCallback onAdd) => InkWell(
+        onTap: path == null ? onAdd : () => _preview(path),
+        child: Container(
+          height: 112,
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: path == null
+              ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.add_a_photo_outlined),
+                  const SizedBox(height: 6),
+                  Text('Add $label'),
+                ])
+              : Stack(fit: StackFit.expand, children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(11),
+                    child: Image.file(File(path), fit: BoxFit.cover)),
+                  Positioned(left: 6, bottom: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
+                      child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 11)),
+                    )),
+                  Positioned(right: 0, top: 0,
+                    child: IconButton(
+                      tooltip: 'Replace $label photo',
+                      onPressed: onAdd,
+                      icon: const Icon(Icons.edit, color: Colors.white),
+                    )),
+                ]),
+        ),
+      );
+
   void _preview(String path) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -348,6 +381,140 @@ class _MemberDocumentsScreenState extends State<MemberDocumentsScreen> {
 
   List<String> get _documents =>
       (widget.member['documents'] as List? ?? const []).cast<String>();
+
+  List<Map<String, dynamic>> get _documentBundles =>
+      (widget.member['documentBundles'] as List? ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+
+  Future<void> _addTwoSidedDocument() async {
+    final label = await _askDocumentName();
+    if (label == null || label.isEmpty) return;
+    final bundle = <String, dynamic>{
+      'id': DateTime.now().microsecondsSinceEpoch.toString(),
+      'name': label,
+      'front': null,
+      'back': null,
+      'date': DateTime.now().toIso8601String(),
+    };
+    if (mounted) setState(() {});
+    await _captureBundleSide(bundle, 'front');
+    if (!mounted) return;
+    final addBack = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Back side'),
+        content: const Text('Do you want to add the back-side photo now?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Later')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Add Back')),
+        ],
+      ),
+    );
+    if (addBack == true && mounted) await _captureBundleSide(bundle, 'back');
+    await _saveBundle(bundle);
+  }
+
+  Future<void> _captureBundleSide(Map<String, dynamic> bundle, String side) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Wrap(children: [
+          ListTile(
+            leading: const Icon(Icons.camera_alt_outlined),
+            title: const Text('Take photo'),
+            onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Choose from gallery'),
+            onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+          ),
+        ]),
+      ),
+    );
+    if (source == null) return;
+    try {
+      final image = await _picker.pickImage(source: source, imageQuality: 90);
+      if (image == null) return;
+      final permanent = await _storage.keepFile(image.path, folder: 'Documents');
+      bundle[side] = permanent;
+      if (mounted) setState(() {});
+    } catch (error) {
+      _error('Could not add ${side == 'front' ? 'front' : 'back'} photo: $error');
+    }
+  }
+
+  Future<void> _saveBundle(Map<String, dynamic> bundle) async {
+    try {
+      final bundles = _documentBundles;
+      final index = bundles.indexWhere((item) => item['id'] == bundle['id']);
+      if (index >= 0) {
+        bundles[index] = bundle;
+      } else {
+        bundles.add(bundle);
+      }
+      await _storage.updateRecord('members', widget.member['id'] as String, {
+        ...widget.member,
+        'documentBundles': bundles,
+      });
+      widget.member['documentBundles'] = bundles;
+      if (mounted) setState(() {});
+    } catch (error) {
+      _error('Could not save document: $error');
+    }
+  }
+
+  Future<void> _shareBundle(Map<String, dynamic> bundle) async {
+    final files = [bundle['front'], bundle['back']]
+        .whereType<String>()
+        .where((path) => File(path).existsSync())
+        .toList();
+    if (files.isEmpty) {
+      _error('Add at least one side photo before sharing.');
+      return;
+    }
+    await KhataSharingService.share(
+      text: '${bundle['name']} - ${widget.member['name']} (Front & Back)',
+      files: files,
+    );
+  }
+
+  Future<void> _deleteBundle(Map<String, dynamic> bundle) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete document?'),
+        content: Text('Delete "${bundle['name']}" and its front/back photos?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final bundles = _documentBundles
+        ..removeWhere((item) => item['id'] == bundle['id']);
+      await _storage.updateRecord('members', widget.member['id'] as String, {
+        ...widget.member,
+        'documentBundles': bundles,
+      });
+      widget.member['documentBundles'] = bundles;
+      for (final path in [bundle['front'], bundle['back']].whereType<String>()) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      _error('Could not delete document: $error');
+    }
+  }
 
   Future<String?> _askDocumentName() async {
     final controller = TextEditingController(text: 'Aadhaar Card');
@@ -523,49 +690,88 @@ class _MemberDocumentsScreenState extends State<MemberDocumentsScreen> {
                     icon: const Icon(Icons.attach_file),
                     label: const Text('File'),
                   ),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _addTwoSidedDocument,
+                    icon: const Icon(Icons.credit_card_outlined),
+                    label: const Text('Front / Back'),
+                  ),
                 ],
               ),
             ),
             if (_busy) const LinearProgressIndicator(),
             Expanded(
-              child: _documents.isEmpty
+              child: _documentBundles.isEmpty && _documents.isEmpty
                   ? emptyState('No documents yet', 'Add this member’s personal documents.')
-                  : ListView.builder(
+                  : ListView(
                       padding: const EdgeInsets.all(16),
-                      itemCount: _documents.length,
-                      itemBuilder: (context, index) {
-                        final path = _documents[index];
-                        final lowerPath = path.toLowerCase();
-                        final isImage = ['.jpg', '.jpeg', '.png', '.webp']
-                            .any(lowerPath.endsWith);
-                        return Card(
-                          child: ListTile(
-                            leading: isImage
-                                ? mediaThumbnail(path, size: 48)
-                                : const CircleAvatar(child: Icon(Icons.description_outlined)),
-                            title: Text(((widget.member['documentNames'] as Map?)?[path] ?? path.split(Platform.pathSeparator).last).toString()),
-                            onTap: isImage ? () => _preview(path) : () => _shareDocument(path, ((widget.member['documentNames'] as Map?)?[path] ?? 'Personal document').toString()),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
+                      children: [
+                        ..._documentBundles.map((bundle) {
+                          final front = bundle['front'] as String?;
+                          final back = bundle['back'] as String?;
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(children: [
+                                    Expanded(child: Text(bundle['name'] as String? ?? 'Document',
+                                      style: const TextStyle(fontWeight: FontWeight.w700))),
+                                    IconButton(
+                                      tooltip: 'Share front and back together',
+                                      onPressed: _busy ? null : () => _shareBundle(bundle),
+                                      icon: const Icon(Icons.share_outlined),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Delete document',
+                                      onPressed: _busy ? null : () => _deleteBundle(bundle),
+                                      icon: const Icon(Icons.delete_outline, color: Colors.red),
+                                    ),
+                                  ]),
+                                  Row(children: [
+                                    Expanded(child: _sidePhoto('FRONT', front, () async {
+                                      await _captureBundleSide(bundle, 'front');
+                                      await _saveBundle(bundle);
+                                    })),
+                                    const SizedBox(width: 12),
+                                    Expanded(child: _sidePhoto('BACK', back, () async {
+                                      await _captureBundleSide(bundle, 'back');
+                                      await _saveBundle(bundle);
+                                    })),
+                                  ]),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                        ..._documents.map((path) {
+                          final lowerPath = path.toLowerCase();
+                          final isImage = ['.jpg', '.jpeg', '.png', '.webp'].any(lowerPath.endsWith);
+                          final label = ((widget.member['documentNames'] as Map?)?[path] ??
+                              path.split(Platform.pathSeparator).last).toString();
+                          return Card(
+                            child: ListTile(
+                              leading: isImage ? mediaThumbnail(path, size: 48)
+                                  : const CircleAvatar(child: Icon(Icons.description_outlined)),
+                              title: Text(label),
+                              onTap: isImage ? () => _preview(path) : () => _shareDocument(path, label),
+                              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                                 IconButton(
                                   tooltip: 'Share document',
                                   icon: const Icon(Icons.share_outlined),
-                                  onPressed: _busy ? null : () => _shareDocument(
-                                    path,
-                                    ((widget.member['documentNames'] as Map?)?[path] ?? 'Personal document').toString(),
-                                  ),
+                                  onPressed: _busy ? null : () => _shareDocument(path, label),
                                 ),
                                 IconButton(
                                   tooltip: 'Delete document',
                                   icon: const Icon(Icons.delete_outline, color: Colors.red),
                                   onPressed: _busy ? null : () => _deleteDocument(path),
                                 ),
-                              ],
+                              ]),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        }),
+                      ],
                     ),
             ),
           ],
