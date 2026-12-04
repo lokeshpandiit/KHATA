@@ -883,6 +883,8 @@ class _KhetScreenState extends State<KhetScreen> {
                   if (row['type'] == 'HARA_BEEJ')
                     Text('Kyari: ${row['kyariNumber'] ?? '-'}'),
                   if (row['type'] == 'DAWAI') ...[
+                    if (row['medicineQuantity'] != null)
+                      Text('${row['medicineQuantity']} ${row['medicineUnit'] ?? 'Packet'} × ₹${row['medicineUnitRate'] ?? 0} = ₹${row['medicineTotal'] ?? row['price'] ?? 0}'),
                     Text('Dawai: ${row['purpose'] ?? '-'}'),
                     Text('Us waqt fasal: ${row['cropAtUse'] ?? 'Not recorded'}'),
                     if (row['reminderDate'] is String)
@@ -1424,6 +1426,9 @@ class _AddKhetItemScreenState extends State<AddKhetItemScreen> {
   final _picker = ImagePicker();
   final _title = TextEditingController();
   final _price = TextEditingController();
+  final _medicineQuantity = TextEditingController(text: '1');
+  final _medicineRate = TextEditingController();
+  String _medicineUnit = 'Packet';
   final _note = TextEditingController();
   final _kyariNumber = TextEditingController();
   final List<String> _itemPhotos = [];
@@ -1494,6 +1499,8 @@ class _AddKhetItemScreenState extends State<AddKhetItemScreen> {
   void dispose() {
     _title.dispose();
     _price.dispose();
+    _medicineQuantity.dispose();
+    _medicineRate.dispose();
     _note.dispose();
     _kyariNumber.dispose();
     _areaController.dispose();
@@ -1583,10 +1590,17 @@ class _AddKhetItemScreenState extends State<AddKhetItemScreen> {
   Future<void> _save() async {
     if (_saving) return;
     final title = _title.text.trim();
-    final price = widget.type == 'DAWAI' ? 0.0 : (double.tryParse(_price.text.trim()) ?? 0);
+    final medicineQuantity = double.tryParse(_medicineQuantity.text.trim()) ?? 0;
+    final medicineRate = double.tryParse(_medicineRate.text.trim()) ?? 0;
+    final medicineTotal = medicineQuantity * medicineRate;
+    final price = widget.type == 'DAWAI' ? medicineTotal : (double.tryParse(_price.text.trim()) ?? 0);
     if (_saving) return;
     if (title.isEmpty) {
       _error(widget.type == 'FASAL' ? 'Fasal ka naam likhein' : widget.type == 'DAWAI' ? 'Dawai ka naam likhein' : widget.type == 'KHAD' ? 'Khaad ka naam likhein' : 'Naam likhein');
+      return;
+    }
+    if (widget.type == 'DAWAI' && (medicineQuantity <= 0 || medicineRate <= 0)) {
+      _error('Dawai ki quantity aur per packet/bag rate sahi bharein');
       return;
     }
     if (widget.type == 'DAWAI' && !_khalaOnly && _plotId == null) {
@@ -1696,6 +1710,10 @@ class _AddKhetItemScreenState extends State<AddKhetItemScreen> {
           record['sowingDate'] = activityDate.toIso8601String();
         }
         if (widget.type == 'DAWAI') {
+          record['medicineQuantity'] = medicineQuantity;
+          record['medicineUnit'] = _medicineUnit;
+          record['medicineUnitRate'] = medicineRate;
+          record['medicineTotal'] = medicineTotal;
           if (currentCrop != null) record['cropCycleId'] = currentCrop['cropCycleId'];
           record['purpose'] = _purpose;
           record['applicationArea'] = _khalaOnly ? (_areaController.text.trim().isEmpty ? 'Khala / kacha nala' : _areaController.text.trim()) : 'Khet';
@@ -1866,11 +1884,45 @@ class _AddKhetItemScreenState extends State<AddKhetItemScreen> {
             ],
           ],
           const SizedBox(height: 12),
-          TextField(
+          if (widget.type == 'DAWAI') ...[
+            const Text('Dawai ki kharid', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: TextField(
+                controller: _medicineQuantity,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Quantity (kitne packet/bag)'),
+              )),
+              const SizedBox(width: 10),
+              Expanded(child: DropdownButtonFormField<String>(
+                initialValue: _medicineUnit,
+                decoration: const InputDecoration(labelText: 'Unit'),
+                items: const ['Packet', 'Bottle', 'Bag', 'कट्टा', 'Kg', 'Litre', 'Piece']
+                    .map((unit) => DropdownMenuItem(value: unit, child: Text(unit))).toList(),
+                onChanged: (value) => setState(() => _medicineUnit = value ?? _medicineUnit),
+              )),
+            ]),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _medicineRate,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Ek packet / bag ka rate (₹)'),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.calculate_outlined),
+                title: Text('Total dawai kharcha: ₹${((double.tryParse(_medicineQuantity.text.trim()) ?? 0) * (double.tryParse(_medicineRate.text.trim()) ?? 0)).toStringAsFixed(2)}'),
+                subtitle: Text('${_medicineQuantity.text.isEmpty ? '0' : _medicineQuantity.text} $_medicineUnit × ₹${(double.tryParse(_medicineRate.text.trim()) ?? 0).toStringAsFixed(2)}'),
+              ),
+            ),
+          ] else TextField(
             controller: _price,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText: widget.type == 'DAWAI' ? 'Dawai ka kharcha (₹)' : widget.type == 'KHAD' ? 'Khaad ka kharcha (₹)' : 'Price / kharcha (₹)',
+              labelText: widget.type == 'KHAD' ? 'Khaad ka kharcha (₹)' : 'Price / kharcha (₹)',
             ),
           ),
           const SizedBox(height: 12),
