@@ -269,9 +269,16 @@ class _KhataHomeState extends State<KhataHome> {
 
   @override
   Widget build(BuildContext context) {
+    final isMusicTab = _tab == 4;
+    const musicBackground = Color(0xFF070E0B);
+    const musicAccent = Color(0xFF35E58C);
     final titles = ['DASHBOARD', 'HISAB', 'KHET', 'DOCUMENTS', 'MUSIC', 'HISTORY'];
     return Scaffold(
+      backgroundColor: isMusicTab ? musicBackground : null,
       appBar: AppBar(
+        backgroundColor: isMusicTab ? musicBackground : null,
+        foregroundColor: isMusicTab ? Colors.white : null,
+        surfaceTintColor: Colors.transparent,
         title: Text(
           titles[_tab],
           style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.1),
@@ -307,6 +314,21 @@ class _KhataHomeState extends State<KhataHome> {
         ],
       ),
       bottomNavigationBar: NavigationBar(
+        backgroundColor: isMusicTab ? musicBackground : null,
+        indicatorColor: isMusicTab ? const Color(0xFF123D29) : null,
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          color: isMusicTab
+              ? (states.contains(WidgetState.selected) ? musicAccent : Colors.white70)
+              : null,
+        )),
+        selectedIconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          color: isMusicTab ? musicAccent : null,
+        )),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          color: isMusicTab ? (states.contains(WidgetState.selected) ? musicAccent : Colors.white70) : null,
+          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
+          fontSize: 10,
+        )),
         selectedIndex: _tab,
         onDestinationSelected: (index) => setState(() => _tab = index),
         destinations: const [
