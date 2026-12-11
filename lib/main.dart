@@ -328,7 +328,7 @@ class _KhataHomeState extends State<KhataHome> {
           NavigationDestination(
             icon: Icon(Icons.folder_copy_outlined),
             selectedIcon: Icon(Icons.folder_copy),
-            label: 'DOCUMENTS',
+            label: 'DOCS',
           ),
           NavigationDestination(
             icon: Icon(Icons.library_music_outlined),
