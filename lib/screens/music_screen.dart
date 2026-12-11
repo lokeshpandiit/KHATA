@@ -444,7 +444,7 @@ class _MusicScreenState extends State<MusicScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 14), clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Icon(Icons.graphic_eq, color: Color(0xFF176B52)),
@@ -486,9 +486,18 @@ class _MusicScreenState extends State<MusicScreen> {
             Center(child: Text(_time(_video!.value.position) + ' / ' + _time(_video!.value.duration))),
           ] else ...[
             Container(
-              width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 16),
-              decoration: BoxDecoration(color: const Color(0xFFEAF2ED), borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.music_note_rounded, size: 52, color: Color(0xFF176B52)),
+              width: double.infinity,
+              height: 68,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF2ED),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.music_note_rounded,
+                size: 36,
+                color: Color(0xFF176B52),
+              ),
             ),
             StreamBuilder<Duration>(
               stream: _audio.positionStream, initialData: _audio.position,
