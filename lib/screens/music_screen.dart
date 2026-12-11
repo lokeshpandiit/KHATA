@@ -196,7 +196,23 @@ class _MusicScreenState extends State<MusicScreen> {
   }
   Future<void> _playAll() async {
     final rows = _visible;
-    if (rows.isNotEmpty) await _playItem(rows.first, queue: rows);
+    if (rows.isEmpty) return;
+    setState(() {
+      _shuffle = false;
+      _repeatOne = false;
+    });
+    await _playItem(rows.first, queue: rows);
+  }
+
+  Future<void> _shuffleAll() async {
+    final rows = _visible;
+    if (rows.isEmpty) return;
+    rows.shuffle(math.Random());
+    setState(() {
+      _shuffle = false;
+      _repeatOne = false;
+    });
+    await _playItem(rows.first, queue: rows);
   }
   Future<void> _advance() async {
     if (_advancing) return;
@@ -213,8 +229,11 @@ class _MusicScreenState extends State<MusicScreen> {
       if (next >= _queue.length) { await _stop(); return; }
       _queueIndex = next;
       final item = _queue[next];
-      if (_isVideo(item) && _mode == _MusicMode.video) { await _playVideo(item); }
-      else { await _playAudio(item); }
+      if (_isVideo(item)) {
+        await _playVideo(item);
+      } else {
+        await _playAudio(item);
+      }
     } finally { _advancing = false; }
   }
   Future<void> _previous() async {
@@ -601,8 +620,16 @@ class _MusicScreenState extends State<MusicScreen> {
               label: Text(_busy ? 'Copying files...' : 'Add Audio / Video'),
             )),
             const SizedBox(width: 8),
-            OutlinedButton.icon(onPressed: items.isEmpty ? null : _playAll,
-              icon: const Icon(Icons.play_arrow), label: const Text('Play all')),
+            OutlinedButton.icon(
+              onPressed: items.isEmpty ? null : _playAll,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Play all'),
+            ),
+            IconButton.filledTonal(
+              tooltip: 'Shuffle all visible music',
+              onPressed: items.isEmpty ? null : _shuffleAll,
+              icon: const Icon(Icons.shuffle),
+            ),
           ]),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
