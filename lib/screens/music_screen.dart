@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path/path.dart' as p;
@@ -520,6 +521,25 @@ class _MusicScreenState extends State<MusicScreen> {
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
     return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
+  Future<void> _openFullscreenVideo() async {
+    final controller = _video;
+    final item = _current;
+    if (controller == null || !controller.value.isInitialized || item == null) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => _FullscreenVideoPage(
+          controller: controller,
+          title: (item['title'] ?? 'Video').toString(),
+        ),
+      ),
+    );
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   Widget _player() {
     final item = _current;
     if (item == null) return const SizedBox.shrink();
@@ -625,27 +645,37 @@ class _MusicScreenState extends State<MusicScreen> {
           ),
           if (isVideo) ...[
             const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: SegmentedButton<_MusicMode>(
-                segments: const [
-                  ButtonSegment(value: _MusicMode.video, label: Text('VIDEO'), icon: Icon(Icons.videocam_outlined)),
-                  ButtonSegment(value: _MusicMode.audio, label: Text('AUDIO'), icon: Icon(Icons.headphones)),
-                ],
-                selected: {_mode},
-                onSelectionChanged: (selection) {
-                  if (selection.first == _MusicMode.audio) {
-                    unawaited(_switchToAudio());
-                  } else {
-                    unawaited(_switchToVideo());
-                  }
-                },
-                style: SegmentedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  selectedForegroundColor: const Color(0xFF06150E),
-                  selectedBackgroundColor: accent,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                SegmentedButton<_MusicMode>(
+                  segments: const [
+                    ButtonSegment(value: _MusicMode.video, label: Text('VIDEO'), icon: Icon(Icons.videocam_outlined)),
+                    ButtonSegment(value: _MusicMode.audio, label: Text('AUDIO'), icon: Icon(Icons.headphones)),
+                  ],
+                  selected: {_mode},
+                  onSelectionChanged: (selection) {
+                    if (selection.first == _MusicMode.audio) {
+                      unawaited(_switchToAudio());
+                    } else {
+                      unawaited(_switchToVideo());
+                    }
+                  },
+                  style: SegmentedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    selectedForegroundColor: const Color(0xFF06150E),
+                    selectedBackgroundColor: accent,
+                  ),
                 ),
-              ),
+                const SizedBox(width: 6),
+                IconButton.filledTonal(
+                  tooltip: 'Full screen',
+                  onPressed: _video?.value.isInitialized == true
+                      ? _openFullscreenVideo
+                      : null,
+                  icon: const Icon(Icons.fullscreen_rounded),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 16),
@@ -1105,5 +1135,204 @@ class _MusicScreenState extends State<MusicScreen> {
     unawaited(_audio.dispose());
     unawaited(WakelockPlus.disable());
     super.dispose();
+  }
+}
+
+
+class _FullscreenVideoPage extends StatefulWidget {
+  const _FullscreenVideoPage({
+    required this.controller,
+    required this.title,
+  });
+
+  final VideoPlayerController controller;
+  final String title;
+
+  @override
+  State<_FullscreenVideoPage> createState() => _FullscreenVideoPageState();
+}
+
+class _FullscreenVideoPageState extends State<_FullscreenVideoPage> {
+  bool _showControls = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]));
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+  }
+
+  @override
+  void dispose() {
+    // The video controller belongs to MusicScreen; only restore the shell UI.
+    unawaited(SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+    ]));
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    super.dispose();
+  }
+
+  String _time(Duration duration) {
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: ValueListenableBuilder<VideoPlayerValue>(
+        valueListenable: widget.controller,
+        builder: (context, value, _) {
+          final ratio = value.aspectRatio > 0 ? value.aspectRatio : 16 / 9;
+          final maxDuration = value.duration.inMilliseconds.toDouble();
+          final position = value.position.inMilliseconds
+              .clamp(0, maxDuration < 1 ? 1 : maxDuration.toInt())
+              .toDouble();
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _showControls = !_showControls),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(
+                  child: AspectRatio(
+                    aspectRatio: ratio,
+                    child: VideoPlayer(widget.controller),
+                  ),
+                ),
+                if (_showControls) ...[
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xCC000000), Colors.transparent],
+                        ),
+                      ),
+                      child: SafeArea(
+                        bottom: false,
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: 'Exit full screen',
+                              onPressed: () => Navigator.of(context).pop(),
+                              color: Colors.white,
+                              icon: const Icon(Icons.arrow_back_rounded),
+                            ),
+                            Expanded(
+                              child: Text(
+                                widget.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Exit full screen',
+                              onPressed: () => Navigator.of(context).pop(),
+                              color: Colors.white,
+                              icon: const Icon(Icons.fullscreen_exit_rounded),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Center(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        IconButton.filledTonal(
+                          tooltip: 'Back 10 seconds',
+                          onPressed: () {
+                            final next = value.position - const Duration(seconds: 10);
+                            widget.controller.seekTo(next < Duration.zero ? Duration.zero : next);
+                          },
+                          iconSize: 30,
+                          icon: const Icon(Icons.replay_10_rounded),
+                        ),
+                        const SizedBox(width: 24),
+                        IconButton.filled(
+                          tooltip: value.isPlaying ? 'Pause' : 'Play',
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xFF35E58C),
+                            foregroundColor: Colors.black,
+                            minimumSize: const Size(68, 68),
+                          ),
+                          onPressed: () {
+                            if (value.isPlaying) {
+                              widget.controller.pause();
+                            } else {
+                              widget.controller.play();
+                            }
+                          },
+                          iconSize: 38,
+                          icon: Icon(value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                        ),
+                        const SizedBox(width: 24),
+                        IconButton.filledTonal(
+                          tooltip: 'Forward 10 seconds',
+                          onPressed: () {
+                            final next = value.position + const Duration(seconds: 10);
+                            widget.controller.seekTo(
+                              next > value.duration ? value.duration : next,
+                            );
+                          },
+                          iconSize: 30,
+                          icon: const Icon(Icons.forward_10_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    bottom: 12,
+                    child: SafeArea(
+                      top: false,
+                      child: Column(
+                        children: [
+                          VideoProgressIndicator(
+                            widget.controller,
+                            allowScrubbing: true,
+                            colors: const VideoProgressColors(
+                              playedColor: Color(0xFF35E58C),
+                              bufferedColor: Color(0xFF82948A),
+                              backgroundColor: Color(0xFF53635A),
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(_time(value.position), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                              Text(_time(value.duration), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 }
