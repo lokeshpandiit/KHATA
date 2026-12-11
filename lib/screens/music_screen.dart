@@ -39,18 +39,47 @@ class _MusicScreenState extends State<MusicScreen> {
       _storage.records('music').map((e) => Map<String, dynamic>.from(e)).toList();
   List<String> get _categories => _storage.records('musicCategories')
       .map((e) => (e['name'] ?? '').toString().trim()).where((e) => e.isNotEmpty).toList();
+  static const _allFilter = 'ALL';
+  static const _recentFilter = 'RECENT';
+  static const _favoritesFilter = 'FAVORITES';
+  static const _reservedCategoryNames = <String>{
+    'all', 'recent', 'recently played', 'favorites',
+  };
+
+  String _categoryOf(Map<String, dynamic> item) =>
+      (item['category'] ?? 'Other').toString().trim();
+
   List<Map<String, dynamic>> get _visible {
     final result = _items;
-    if (_filter == 'RECENT') {
+    if (_filter == _recentFilter) {
       result.removeWhere((e) => (e['lastPlayedAt'] ?? '').toString().isEmpty);
-      result.sort((a,b) => (b['lastPlayedAt'] ?? '').toString().compareTo((a['lastPlayedAt'] ?? '').toString()));
-    } else if (_filter == 'FAVORITES') {
+      result.sort((a, b) => (b['lastPlayedAt'] ?? '')
+          .toString().compareTo((a['lastPlayedAt'] ?? '').toString()));
+    } else if (_filter == _favoritesFilter) {
       result.removeWhere((e) => e['isFavorite'] != true);
-    } else if (_filter != 'ALL') {
-      result.removeWhere((e) => e['category'] != _filter);
+    } else if (_filter != _allFilter) {
+      final selected = _filter.trim().toLowerCase();
+      result.removeWhere((e) => _categoryOf(e).toLowerCase() != selected);
     }
     return result;
   }
+
+  List<String> get _filterOptions => [
+        _allFilter,
+        _recentFilter,
+        _favoritesFilter,
+        ..._categories,
+      ];
+
+  String _filterLabel(String value) {
+    if (value == _allFilter) return 'All categories';
+    if (value == _recentFilter) return 'Recently played';
+    if (value == _favoritesFilter) return 'Favorites';
+    return value;
+  }
+
+  bool _isReservedCategory(String value) =>
+      _reservedCategoryNames.contains(value.trim().toLowerCase());
   bool _isVideo(Map<String, dynamic> item) => item['mediaType'] == 'video';
 
   @override
@@ -222,6 +251,10 @@ class _MusicScreenState extends State<MusicScreen> {
     ));
     c.dispose();
     if (name == null || name.trim().isEmpty) return;
+    if (_isReservedCategory(name)) {
+      _toast('That name is reserved. Choose a different category name.');
+      return;
+    }
     if (_categories.any((e) => e.toLowerCase() == name.trim().toLowerCase())) { _toast('Category already exists.'); return; }
     await _storage.addRecord('musicCategories', {
       'id': 'music-category-' + DateTime.now().microsecondsSinceEpoch.toString(),
@@ -233,7 +266,10 @@ class _MusicScreenState extends State<MusicScreen> {
   Future<String?> _chooseCategory() async {
     final names = _categories;
     if (names.isEmpty) { _toast('Create a category first.'); return null; }
-    var selected = names.contains(_filter) ? _filter : names.first;
+    var selected = names.firstWhere(
+      (name) => name.toLowerCase() == _filter.trim().toLowerCase(),
+      orElse: () => names.first,
+    );
     return showDialog<String>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) => AlertDialog(
         title: const Text('Save in category'),
@@ -315,6 +351,10 @@ class _MusicScreenState extends State<MusicScreen> {
                     ));
                     c.dispose();
                     if (next == null || next.isEmpty || next == name) return;
+                    if (_isReservedCategory(next)) {
+                      _toast('That name is reserved. Choose a different category name.');
+                      return;
+                    }
                     if (_categories.any((e) => e.toLowerCase() == next.toLowerCase() && e != name)) { _toast('Category already exists.'); return; }
                     await _storage.updateRecord('musicCategories', id, {...row, 'name': next});
                     for (final item in _items.where((e) => e['category'] == name)) {
@@ -522,11 +562,6 @@ class _MusicScreenState extends State<MusicScreen> {
     );
   }
 
-  Widget _chip(String value, String label) => ChoiceChip(
-    label: Text(label), selected: _filter == value,
-    onSelected: (_) => setState(() => _filter = value),
-  );
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
@@ -553,10 +588,30 @@ class _MusicScreenState extends State<MusicScreen> {
               icon: const Icon(Icons.play_arrow), label: const Text('Play all')),
           ]),
           const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            _chip('ALL', 'All'), _chip('RECENT', 'Recently played'), _chip('FAVORITES', 'Favorites'),
-            ...categories.map((e) => _chip(e, e)),
-          ]),
+          DropdownButtonFormField<String>(
+            initialValue: _filterOptions.contains(_filter) ? _filter : _allFilter,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Show music from',
+              prefixIcon: Icon(Icons.library_music_outlined),
+              border: OutlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            ),
+            items: _filterOptions
+                .map((value) => DropdownMenuItem<String>(
+                      value: value,
+                      child: Text(_filterLabel(value), overflow: TextOverflow.ellipsis),
+                    ))
+                .toList(),
+            onChanged: (value) {
+              if (value != null) setState(() => _filter = value);
+            },
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${items.length} item(s) • ${_filterLabel(_filter)}',
+            style: const TextStyle(color: Colors.black54, fontSize: 12),
+          ),
           const SizedBox(height: 14),
           _player(),
           if (items.isEmpty)
