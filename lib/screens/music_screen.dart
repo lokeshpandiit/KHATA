@@ -91,6 +91,7 @@ class _MusicScreenState extends State<MusicScreen> {
           _mode == _MusicMode.audio && !_advancing) unawaited(_advance());
       if (mounted) setState(() {});
     });
+    unawaited(_backfillMissingDurations());
   }
 
   void _toast(String text) {
@@ -257,6 +258,89 @@ class _MusicScreenState extends State<MusicScreen> {
     if (mounted) setState(() { _current = null; _mode = _MusicMode.audio; });
   }
 
+  Future<int?> _readDurationMs(String path, {required bool isVideo}) async {
+    final file = File(path);
+    if (!await file.exists()) return null;
+
+    if (isVideo) {
+      VideoPlayerController? controller;
+      try {
+        controller = VideoPlayerController.file(file);
+        await controller.initialize();
+        final value = controller.value.duration.inMilliseconds;
+        return value > 0 ? value : null;
+      } catch (_) {
+        return null;
+      } finally {
+        await controller?.dispose();
+      }
+    }
+
+    final player = AudioPlayer();
+    try {
+      await player.setAudioSource(AudioSource.file(path));
+      final value = player.duration?.inMilliseconds;
+      return value != null && value > 0 ? value : null;
+    } catch (_) {
+      return null;
+    } finally {
+      await player.dispose();
+    }
+  }
+
+  Future<void> _backfillMissingDurations() async {
+    // Older library entries predate durationMs. Read their metadata once and
+    // save it so the playlist can show duration without opening each track.
+    for (final item in _items) {
+      if (!mounted) return;
+      final stored = item['durationMs'];
+      if (stored is num && stored > 0) continue;
+      final path = (item['path'] ?? '').toString();
+      if (path.isEmpty) continue;
+      final durationMs = await _readDurationMs(path, isVideo: _isVideo(item));
+      if (!mounted) return;
+      if (durationMs != null) {
+        await _storage.updateRecord(
+          'music',
+          item['id'].toString(),
+          {...item, 'durationMs': durationMs},
+        );
+      }
+    }
+  }
+
+  String _durationLabel(Map<String, dynamic> item) {
+    final stored = item['durationMs'];
+    if (stored is num && stored > 0) {
+      return _time(Duration(milliseconds: stored.toInt()));
+    }
+    return '--:--';
+  }
+
+  Widget _filterChip(String value, String label, {IconData? icon}) {
+    final selected = _filter == value;
+    return ChoiceChip(
+      showCheckmark: false,
+      avatar: icon == null
+          ? null
+          : Icon(icon, size: 17, color: selected ? const Color(0xFF06150E) : const Color(0xFFE4EEE8)),
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => setState(() => _filter = value),
+      backgroundColor: const Color(0xFF111B18),
+      selectedColor: const Color(0xFF35E58C),
+      side: BorderSide(
+        color: selected ? const Color(0xFF35E58C) : const Color(0xFF293832),
+      ),
+      labelStyle: TextStyle(
+        color: selected ? const Color(0xFF06150E) : const Color(0xFFE4EEE8),
+        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    );
+  }
+
   Future<void> _addCategory() async {
     final c = TextEditingController();
     final name = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
@@ -327,11 +411,13 @@ class _MusicScreenState extends State<MusicScreen> {
         final id = 'music-' + DateTime.now().microsecondsSinceEpoch.toString() + '-' + count.toString();
         final copy = await _storage.keepFile(source, folder: 'Music', filename: picked.name);
         try {
+          final durationMs = await _readDurationMs(copy, isVideo: isVideo);
           await _storage.addRecord('music', {
             'id': id, 'title': p.basenameWithoutExtension(picked.name),
             'fileName': picked.name, 'category': category, 'path': copy,
             'extension': ext, 'mediaType': isVideo ? 'video' : 'audio',
-            'sizeBytes': picked.size, 'isFavorite': false,
+            'sizeBytes': picked.size, 'durationMs': durationMs,
+            'isFavorite': false,
           });
           count++;
         } catch (_) {
@@ -460,105 +546,267 @@ class _MusicScreenState extends State<MusicScreen> {
     final item = _current;
     if (item == null) return const SizedBox.shrink();
     final isVideo = _isVideo(item);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 14), clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.graphic_eq, color: Color(0xFF176B52)),
-            const SizedBox(width: 8),
-            const Expanded(child: Text('NOW PLAYING', style: TextStyle(fontWeight: FontWeight.w800))),
-            if (isVideo)
-              SegmentedButton<_MusicMode>(
-                segments: const [
-                  ButtonSegment(value: _MusicMode.video, label: Text('VIDEO'), icon: Icon(Icons.videocam_outlined)),
-                  ButtonSegment(value: _MusicMode.audio, label: Text('AUDIO'), icon: Icon(Icons.headphones)),
+    const accent = Color(0xFF35E58C);
+    const muted = Color(0xFFA8B8AF);
+
+    return Container(
+      margin: const EdgeInsets.only(top: 18, bottom: 18),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF103B2A), Color(0xFF0B2118), Color(0xFF0A1712)],
+        ),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFF176B48), width: 1.1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1D5B40),
+                  borderRadius: BorderRadius.circular(17),
+                  border: Border.all(color: const Color(0xFF3B8B60)),
+                ),
+                child: Icon(
+                  isVideo ? Icons.videocam_rounded : Icons.music_note_rounded,
+                  color: accent,
+                  size: 38,
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.graphic_eq_rounded, color: accent, size: 18),
+                        SizedBox(width: 6),
+                        Text(
+                          'NOW PLAYING',
+                          style: TextStyle(
+                            color: accent,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: .5,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      (item['title'] ?? 'Untitled').toString(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      (item['category'] ?? 'MUSIC').toString(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: item['isFavorite'] == true ? 'Remove favorite' : 'Add favorite',
+                onPressed: () => _favorite(item),
+                icon: Icon(
+                  item['isFavorite'] == true ? Icons.favorite : Icons.favorite_border,
+                  color: item['isFavorite'] == true ? const Color(0xFFFF6680) : Colors.white,
+                ),
+              ),
+              PopupMenuButton<String>(
+                iconColor: Colors.white,
+                onSelected: (value) {
+                  if (value == 'sleep') unawaited(_sleep());
+                  if (value == 'stop') unawaited(_stop());
+                  if (value == 'delete') unawaited(_delete(item));
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'sleep', child: Text('Sleep timer')),
+                  PopupMenuItem(value: 'stop', child: Text('Stop playback')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete from MUSIC')),
                 ],
-                selected: {_mode},
-                onSelectionChanged: (s) => s.first == _MusicMode.audio ? unawaited(_switchToAudio()) : unawaited(_switchToVideo()),
-              )
-            else const Chip(avatar: Icon(Icons.headphones, size: 16), label: Text('AUDIO')),
-          ]),
-          const SizedBox(height: 12),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
           if (_mode == _MusicMode.video && _video?.value.isInitialized == true) ...[
             ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(15),
               child: AspectRatio(
-                aspectRatio: _video!.value.aspectRatio > 0 ? _video!.value.aspectRatio : 16/9,
+                aspectRatio: _video!.value.aspectRatio > 0 ? _video!.value.aspectRatio : 16 / 9,
                 child: VideoPlayer(_video!),
               ),
             ),
-            VideoProgressIndicator(_video!, allowScrubbing: true),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              IconButton(onPressed: () {
-                final pos = _video!.value.position;
-                _video!.seekTo(pos - const Duration(seconds: 10) < Duration.zero ? Duration.zero : pos - const Duration(seconds: 10));
-              }, icon: const Icon(Icons.replay_10)),
-              IconButton.filled(onPressed: () async {
-                if (_video!.value.isPlaying) { await _video!.pause(); } else { await _video!.play(); }
-                await _syncWake();
-              }, icon: Icon(_video!.value.isPlaying ? Icons.pause : Icons.play_arrow)),
-              IconButton(onPressed: () => _video!.seekTo(_video!.value.position + const Duration(seconds: 10)),
-                icon: const Icon(Icons.forward_10)),
-            ]),
-            Center(child: Text(_time(_video!.value.position) + ' / ' + _time(_video!.value.duration))),
-          ] else ...[
-            Container(
-              width: double.infinity,
-              height: 68,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAF2ED),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.music_note_rounded,
-                size: 36,
-                color: Color(0xFF176B52),
+            const SizedBox(height: 8),
+            VideoProgressIndicator(
+              _video!,
+              allowScrubbing: true,
+              colors: const VideoProgressColors(
+                playedColor: accent,
+                bufferedColor: Color(0xFF4D705E),
+                backgroundColor: Color(0xFF294537),
               ),
             ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  color: Colors.white,
+                  onPressed: () {
+                    final position = _video!.value.position;
+                    _video!.seekTo(
+                      position - const Duration(seconds: 10) < Duration.zero
+                          ? Duration.zero
+                          : position - const Duration(seconds: 10),
+                    );
+                  },
+                  icon: const Icon(Icons.replay_10_rounded),
+                ),
+                IconButton.filled(
+                  style: IconButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: const Color(0xFF06150E),
+                  ),
+                  onPressed: () async {
+                    if (_video!.value.isPlaying) {
+                      await _video!.pause();
+                    } else {
+                      await _video!.play();
+                    }
+                    await _syncWake();
+                  },
+                  icon: Icon(_video!.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                ),
+                IconButton(
+                  color: Colors.white,
+                  onPressed: () => _video!.seekTo(_video!.value.position + const Duration(seconds: 10)),
+                  icon: const Icon(Icons.forward_10_rounded),
+                ),
+              ],
+            ),
+            Center(
+              child: Text(
+                '${_time(_video!.value.position)} / ${_time(_video!.value.duration)}',
+                style: const TextStyle(color: muted, fontSize: 12),
+              ),
+            ),
+          ] else ...[
             StreamBuilder<Duration>(
-              stream: _audio.positionStream, initialData: _audio.position,
-              builder: (ctx, snap) {
+              stream: _audio.positionStream,
+              initialData: _audio.position,
+              builder: (context, snapshot) {
                 final duration = _audio.duration ?? Duration.zero;
                 final maxMs = math.max(1, duration.inMilliseconds).toDouble();
-                final value = (snap.data ?? Duration.zero).inMilliseconds.clamp(0, maxMs.toInt()).toDouble();
-                return Column(children: [
-                  Slider(value: value, min: 0, max: maxMs,
-                    onChanged: duration == Duration.zero ? null : (v) => _audio.seek(Duration(milliseconds: v.round()))),
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Text(_time(snap.data ?? Duration.zero)), Text(_time(duration)),
-                  ]),
-                ]);
+                final position = snapshot.data ?? Duration.zero;
+                final value = position.inMilliseconds.clamp(0, maxMs.toInt()).toDouble();
+                return Column(
+                  children: [
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        activeTrackColor: accent,
+                        inactiveTrackColor: const Color(0xFF456052),
+                        thumbColor: accent,
+                        overlayColor: accent.withValues(alpha: .16),
+                        trackHeight: 4,
+                      ),
+                      child: Slider(
+                        value: value,
+                        min: 0,
+                        max: maxMs,
+                        onChanged: duration == Duration.zero
+                            ? null
+                            : (next) => _audio.seek(Duration(milliseconds: next.round())),
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(_time(position), style: const TextStyle(color: muted, fontSize: 12)),
+                        Text(_time(duration), style: const TextStyle(color: muted, fontSize: 12)),
+                      ],
+                    ),
+                  ],
+                );
               },
             ),
+            const SizedBox(height: 6),
             StreamBuilder<PlayerState>(
-              stream: _audio.playerStateStream, initialData: _audio.playerState,
-              builder: (ctx, snap) {
-                final playing = snap.data?.playing ?? false;
-                return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  IconButton(onPressed: () => setState(() => _shuffle = !_shuffle),
-                    color: _shuffle ? const Color(0xFF176B52) : null, icon: const Icon(Icons.shuffle)),
-                  IconButton(onPressed: _previous, icon: const Icon(Icons.skip_previous, size: 32)),
-                  IconButton.filled(onPressed: () => playing ? _audio.pause() : _audio.play(),
-                    icon: Icon(playing ? Icons.pause : Icons.play_arrow)),
-                  IconButton(onPressed: _advance, icon: const Icon(Icons.skip_next, size: 32)),
-                  IconButton(onPressed: () => setState(() => _repeatOne = !_repeatOne),
-                    color: _repeatOne ? const Color(0xFF176B52) : null, icon: const Icon(Icons.repeat_one)),
-                ]);
+              stream: _audio.playerStateStream,
+              initialData: _audio.playerState,
+              builder: (context, snapshot) {
+                final playing = snapshot.data?.playing ?? false;
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    IconButton(
+                      tooltip: 'Shuffle',
+                      onPressed: () => setState(() => _shuffle = !_shuffle),
+                      color: _shuffle ? accent : Colors.white,
+                      icon: const Icon(Icons.shuffle_rounded),
+                    ),
+                    IconButton(
+                      tooltip: 'Previous',
+                      onPressed: _previous,
+                      color: Colors.white,
+                      icon: const Icon(Icons.skip_previous_rounded, size: 30),
+                    ),
+                    IconButton.filled(
+                      tooltip: playing ? 'Pause' : 'Play',
+                      style: IconButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: const Color(0xFF06150E),
+                        minimumSize: const Size(58, 58),
+                      ),
+                      onPressed: () => playing ? _audio.pause() : _audio.play(),
+                      icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 32),
+                    ),
+                    IconButton(
+                      tooltip: 'Next',
+                      onPressed: _advance,
+                      color: Colors.white,
+                      icon: const Icon(Icons.skip_next_rounded, size: 30),
+                    ),
+                    IconButton(
+                      tooltip: 'Repeat current track',
+                      onPressed: () => setState(() => _repeatOne = !_repeatOne),
+                      color: _repeatOne ? accent : Colors.white,
+                      icon: const Icon(Icons.repeat_one_rounded),
+                    ),
+                  ],
+                );
               },
             ),
           ],
-          const SizedBox(height: 6),
-          Text((item['title'] ?? 'Untitled').toString(), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          Text((item['category'] ?? 'MUSIC').toString(), style: const TextStyle(color: Colors.black54, fontSize: 12)),
-          Row(children: [
-            TextButton.icon(onPressed: _sleep, icon: const Icon(Icons.timer_outlined), label: Text(_sleepText ?? 'Sleep timer')),
-            const Spacer(),
-            TextButton.icon(onPressed: _stop, icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop')),
-          ]),
-        ]),
+          if (isVideo) ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _sleep,
+                icon: const Icon(Icons.timer_outlined, size: 17),
+                label: Text(_sleepText ?? 'Sleep timer'),
+                style: TextButton.styleFrom(foregroundColor: Colors.white70),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -566,25 +814,76 @@ class _MusicScreenState extends State<MusicScreen> {
   Widget _mediaRow(Map<String, dynamic> item) {
     final isVideo = _isVideo(item);
     final selected = _current?['id'] == item['id'];
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        onTap: () => _playItem(item),
-        leading: CircleAvatar(
-          backgroundColor: selected ? const Color(0xFFDCECE2) : const Color(0xFFF0F2F0),
-          child: Icon(isVideo ? Icons.play_circle_outline : Icons.music_note, color: const Color(0xFF176B52)),
+    const accent = Color(0xFF35E58C);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 9),
+      decoration: BoxDecoration(
+        color: selected ? const Color(0xFF142B20) : const Color(0xFF111B18),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: selected ? const Color(0xFF268A56) : const Color(0xFF293832),
         ),
-        title: Text((item['title'] ?? 'Untitled').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text((item['category'] ?? 'Other').toString() + ' • ' + (isVideo ? 'VIDEO' : 'AUDIO') + ' • ' + _size(item['sizeBytes']),
-          maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: PopupMenuButton<String>(
-          onSelected: (v) { if (v == 'favorite') unawaited(_favorite(item)); if (v == 'delete') unawaited(_delete(item)); },
-          itemBuilder: (ctx) => [
-            PopupMenuItem(value: 'favorite', child: Text(item['isFavorite'] == true ? 'Remove favorite' : 'Add to favorites')),
-            const PopupMenuItem(value: 'delete', child: Text('Delete from MUSIC')),
-          ],
-          child: Icon(item['isFavorite'] == true ? Icons.favorite : Icons.more_vert,
-            color: item['isFavorite'] == true ? Colors.redAccent : null),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        onTap: () => _playItem(item),
+        leading: Container(
+          width: 50,
+          height: 50,
+          decoration: BoxDecoration(
+            color: const Color(0xFF1D3429),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(
+            isVideo ? Icons.videocam_rounded : Icons.music_note_rounded,
+            color: accent,
+            size: 25,
+          ),
+        ),
+        title: Text(
+          (item['title'] ?? 'Untitled').toString(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            '${(item['category'] ?? 'Other').toString()}  •  ${isVideo ? 'VIDEO' : 'AUDIO'}  •  ${_durationLabel(item)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Color(0xFFAFBEB5), fontSize: 11.5),
+          ),
+        ),
+        trailing: SizedBox(
+          width: 82,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Play',
+                onPressed: () => _playItem(item),
+                icon: const Icon(Icons.play_circle_outline_rounded, color: accent, size: 28),
+              ),
+              PopupMenuButton<String>(
+                padding: EdgeInsets.zero,
+                iconColor: item['isFavorite'] == true ? const Color(0xFFFF6680) : Colors.white70,
+                onSelected: (value) {
+                  if (value == 'favorite') unawaited(_favorite(item));
+                  if (value == 'delete') unawaited(_delete(item));
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'favorite',
+                    child: Text(item['isFavorite'] == true ? 'Remove favorite' : 'Add favorite'),
+                  ),
+                  const PopupMenuItem(value: 'delete', child: Text('Delete from MUSIC')),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -592,87 +891,198 @@ class _MusicScreenState extends State<MusicScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: _storage.revision,
-      builder: (ctx, revision, _) {
-        final items = _visible;
-        return ListView(padding: const EdgeInsets.all(16), children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              IconButton(
-                tooltip: 'Manage categories',
-                onPressed: _manageCategories,
-                icon: const Icon(Icons.tune),
-              ),
-              IconButton(
-                tooltip: 'Add category',
-                onPressed: _addCategory,
-                icon: const Icon(Icons.create_new_folder_outlined),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(children: [
-            Expanded(child: FilledButton.icon(
-              onPressed: _busy ? null : _addMedia,
-              icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add),
-              label: Text(_busy ? 'Copying files...' : 'Add Audio / Video'),
-            )),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              onPressed: items.isEmpty ? null : _playAll,
-              icon: const Icon(Icons.play_arrow),
-              label: const Text('Play all'),
+    const background = Color(0xFF070E0B);
+    const panel = Color(0xFF111B18);
+    const accent = Color(0xFF35E58C);
+
+    final darkTheme = ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: Brightness.dark,
+        surface: panel,
+      ),
+      scaffoldBackgroundColor: background,
+      cardTheme: CardThemeData(
+        color: panel,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFF293832)),
+        ),
+      ),
+      dividerColor: const Color(0xFF293832),
+      iconTheme: const IconThemeData(color: Color(0xFFE8F2EB)),
+      textTheme: ThemeData.dark().textTheme.apply(
+        bodyColor: Colors.white,
+        displayColor: Colors.white,
+      ),
+    );
+
+    return Theme(
+      data: darkTheme,
+      child: ValueListenableBuilder<int>(
+        valueListenable: _storage.revision,
+        builder: (context, revision, _) {
+          final items = _visible;
+          final categories = _categories;
+          return Container(
+            color: background,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(15, 8, 15, 24),
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      tooltip: 'Manage categories',
+                      onPressed: _manageCategories,
+                      icon: const Icon(Icons.tune_rounded),
+                      color: Colors.white70,
+                    ),
+                    IconButton(
+                      tooltip: 'Add category',
+                      onPressed: _addCategory,
+                      icon: const Icon(Icons.create_new_folder_outlined),
+                      color: Colors.white70,
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: const Color(0xFF06150E),
+                          minimumSize: const Size(0, 52),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                        ),
+                        onPressed: _busy ? null : _addMedia,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF06150E)),
+                              )
+                            : const Icon(Icons.add_rounded),
+                        label: Text(_busy ? 'Copying files...' : 'Add Audio / Video'),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Color(0xFF607068)),
+                        minimumSize: const Size(0, 52),
+                        padding: const EdgeInsets.symmetric(horizontal: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                      ),
+                      onPressed: items.isEmpty ? null : _playAll,
+                      icon: const Icon(Icons.play_arrow_rounded, color: accent),
+                      label: const Text('Play all', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 17),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _filterChip(_allFilter, 'All'),
+                      const SizedBox(width: 8),
+                      _filterChip(_recentFilter, 'Recently played', icon: Icons.check_rounded),
+                      const SizedBox(width: 8),
+                      _filterChip(_favoritesFilter, 'Favorites', icon: Icons.star_rounded),
+                    ],
+                  ),
+                ),
+                if (categories.isNotEmpty) ...[
+                  const SizedBox(height: 9),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        ...categories.map((category) => Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: _filterChip(category, category, icon: Icons.folder_outlined),
+                        )),
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF111B18),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFF293832)),
+                          ),
+                          child: IconButton(
+                            tooltip: 'Add category',
+                            onPressed: _addCategory,
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.add_rounded, color: accent),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                _player(),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'YOUR TRACKS',
+                        style: TextStyle(
+                          color: Color(0xFFE6F0E9),
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${items.length} tracks',
+                      style: const TextStyle(color: Color(0xFF9AACA1), fontSize: 12),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (items.isEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
+                    decoration: BoxDecoration(
+                      color: panel,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFF293832)),
+                    ),
+                    child: const Column(
+                      children: [
+                        Icon(Icons.library_music_outlined, size: 48, color: Color(0xFF6F8B7B)),
+                        SizedBox(height: 10),
+                        Text(
+                          'No music in this category yet',
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                          textAlign: TextAlign.center,
+                        ),
+                        SizedBox(height: 5),
+                        Text(
+                          'Add audio or video files from your phone.',
+                          style: TextStyle(color: Color(0xFF9AACA1), fontSize: 12),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ...items.map(_mediaRow),
+              ],
             ),
-            IconButton.filledTonal(
-              tooltip: 'Shuffle all visible music',
-              onPressed: items.isEmpty ? null : _shuffleAll,
-              icon: const Icon(Icons.shuffle),
-            ),
-          ]),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            key: ValueKey<String>(_filter),
-            initialValue: _filterOptions.contains(_filter) ? _filter : _allFilter,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Show music from',
-              prefixIcon: Icon(Icons.library_music_outlined),
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            ),
-            items: _filterOptions
-                .map((value) => DropdownMenuItem<String>(
-                      value: value,
-                      child: Text(_filterLabel(value), overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
-            onChanged: (value) {
-              if (value != null) setState(() => _filter = value);
-            },
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '${items.length} item(s) • ${_filterLabel(_filter)}',
-            style: const TextStyle(color: Colors.black54, fontSize: 12),
-          ),
-          const SizedBox(height: 14),
-          _player(),
-          if (items.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 34),
-              child: Column(children: [
-                Icon(Icons.library_music_outlined, size: 52, color: Colors.black38),
-                SizedBox(height: 10),
-                Text('No music in this category yet', style: TextStyle(fontWeight: FontWeight.w700)),
-                SizedBox(height: 4),
-                Text('Add audio or video files from your phone.', style: TextStyle(color: Colors.black54)),
-              ]),
-            )
-          else ...items.map(_mediaRow),
-        ]);
-      },
+          );
+        },
+      ),
     );
   }
 
