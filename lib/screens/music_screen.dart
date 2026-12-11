@@ -567,7 +567,7 @@ class _MusicScreenState extends State<MusicScreen> {
     return ValueListenableBuilder<int>(
       valueListenable: _storage.revision,
       builder: (ctx, revision, _) {
-        final items = _visible; final categories = _categories;
+        final items = _visible;
         return ListView(padding: const EdgeInsets.all(16), children: [
           Row(children: [
             const Expanded(child: Text('Your offline music library', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
