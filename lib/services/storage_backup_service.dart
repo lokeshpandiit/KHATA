@@ -30,6 +30,8 @@ class StorageBackupService {
     'plots',
     'voiceNotes',
     'plans',
+    'music',
+    'musicCategories',
   ];
 
   Directory? _root;
@@ -79,8 +81,22 @@ class StorageBackupService {
     }
     _removeDuplicateIds();
     _seedDefaultPlots();
+    _seedDefaultMusicCategories();
     _ensurePlotOwnership();
     await _save();
+  }
+
+  void _seedDefaultMusicCategories() {
+    final rows = _data.putIfAbsent('musicCategories', () => []);
+    if (rows.isNotEmpty) return;
+    const names = ['Bhajan', 'Aarti', 'Mantra', 'Satsang', 'Other'];
+    for (final name in names) {
+      rows.add({
+        'id': 'music-category-' + name.toLowerCase(),
+        'name': name,
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+    }
   }
 
   void _seedDefaultPlots() {
@@ -131,8 +147,13 @@ class StorageBackupService {
       'CallRecordings',
       'KhetPhotos',
       'Documents',
+      'Music',
     ]) {
       await Directory(p.join(root.path, name)).create(recursive: true);
+    }
+    final noMedia = File(p.join(root.path, 'Music', '.nomedia'));
+    if (!await noMedia.exists()) {
+      await noMedia.create(recursive: true);
     }
   }
 
@@ -382,6 +403,7 @@ class StorageBackupService {
     }
     _removeDuplicateIds();
     _seedDefaultPlots();
+    _seedDefaultMusicCategories();
     _ensurePlotOwnership();
     // Persist a normalized database after restoring a backup so duplicate IDs stay removed.
     await _save();

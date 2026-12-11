@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 
 import 'screens/documents_screen.dart';
 import 'screens/hisab_screen.dart';
@@ -7,12 +8,18 @@ import 'screens/khet_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/voice_notes_screen.dart';
+import 'screens/music_screen.dart';
 import 'services/storage_backup_service.dart';
 import 'services/saved_contact_service.dart';
 import 'services/farm_reminder_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await JustAudioBackground.init(
+    androidNotificationChannelId: 'com.example.khata.music',
+    androidNotificationChannelName: 'KHATA Music',
+    androidNotificationOngoing: true,
+  );
   await StorageBackupService.instance.initialize();
   await SavedContactService.migrateLegacyKuaPeople(StorageBackupService.instance);
   await FarmReminderService.initialize();
@@ -262,7 +269,7 @@ class _KhataHomeState extends State<KhataHome> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['DASHBOARD', 'HISAB', 'KHET', 'DOCUMENTS', 'HISTORY'];
+    final titles = ['DASHBOARD', 'HISAB', 'KHET', 'DOCUMENTS', 'MUSIC', 'HISTORY'];
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -295,6 +302,7 @@ class _KhataHomeState extends State<KhataHome> {
           HisabScreen(),
           KhetScreen(),
           DocumentsScreen(),
+          MusicScreen(),
           HistoryScreen(),
         ],
       ),
@@ -321,6 +329,11 @@ class _KhataHomeState extends State<KhataHome> {
             icon: Icon(Icons.folder_copy_outlined),
             selectedIcon: Icon(Icons.folder_copy),
             label: 'DOCUMENTS',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.library_music_outlined),
+            selectedIcon: Icon(Icons.library_music),
+            label: 'MUSIC',
           ),
           NavigationDestination(
             icon: Icon(Icons.history_outlined),
