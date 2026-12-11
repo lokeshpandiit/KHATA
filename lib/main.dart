@@ -313,56 +313,56 @@ class _KhataHomeState extends State<KhataHome> {
           HistoryScreen(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: isMusicTab ? musicBackground : null,
-        indicatorColor: isMusicTab ? const Color(0xFF123D29) : null,
-        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-          color: isMusicTab
-              ? (states.contains(WidgetState.selected) ? musicAccent : Colors.white70)
-              : null,
-        )),
-        selectedIconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-          color: isMusicTab ? musicAccent : null,
-        )),
-        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-          color: isMusicTab ? (states.contains(WidgetState.selected) ? musicAccent : Colors.white70) : null,
-          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
-          fontSize: 10,
-        )),
-        selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: const [
+      bottomNavigationBar: Theme(
+        data: Theme.of(context).copyWith(
+          navigationBarTheme: NavigationBarThemeData(
+            backgroundColor: isMusicTab ? musicBackground : null,
+            indicatorColor: isMusicTab ? const Color(0xFF123D29) : null,
+            labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+              color: isMusicTab
+                  ? (states.contains(WidgetState.selected) ? musicAccent : Colors.white70)
+                  : null,
+              fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
+              fontSize: 10,
+            )),
+          ),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (index) => setState(() => _tab = index),
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
+            icon: Icon(Icons.dashboard_outlined, color: isMusicTab ? Colors.white70 : null),
+            selectedIcon: Icon(Icons.dashboard, color: isMusicTab ? musicAccent : null),
             label: 'HOME',
           ),
           NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
+            icon: Icon(Icons.receipt_long_outlined, color: isMusicTab ? Colors.white70 : null),
+            selectedIcon: Icon(Icons.receipt_long, color: isMusicTab ? musicAccent : null),
             label: 'HISAB',
           ),
           NavigationDestination(
-            icon: Icon(Icons.agriculture_outlined),
-            selectedIcon: Icon(Icons.agriculture),
+            icon: Icon(Icons.agriculture_outlined, color: isMusicTab ? Colors.white70 : null),
+            selectedIcon: Icon(Icons.agriculture, color: isMusicTab ? musicAccent : null),
             label: 'KHET',
           ),
           NavigationDestination(
-            icon: Icon(Icons.folder_copy_outlined),
-            selectedIcon: Icon(Icons.folder_copy),
+            icon: Icon(Icons.folder_copy_outlined, color: isMusicTab ? Colors.white70 : null),
+            selectedIcon: Icon(Icons.folder_copy, color: isMusicTab ? musicAccent : null),
             label: 'DOCS',
           ),
           NavigationDestination(
-            icon: Icon(Icons.library_music_outlined),
-            selectedIcon: Icon(Icons.library_music),
+            icon: Icon(Icons.library_music_outlined, color: isMusicTab ? Colors.white70 : null),
+            selectedIcon: Icon(Icons.library_music, color: isMusicTab ? musicAccent : null),
             label: 'MUSIC',
           ),
           NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history),
+            icon: Icon(Icons.history_outlined, color: isMusicTab ? Colors.white70 : null),
+            selectedIcon: Icon(Icons.history, color: isMusicTab ? musicAccent : null),
             label: 'HISTORY',
           ),
         ],
+      ),
       ),
     );
   }
