@@ -589,6 +589,7 @@ class _MusicScreenState extends State<MusicScreen> {
           ]),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            key: ValueKey<String>(_filter),
             initialValue: _filterOptions.contains(_filter) ? _filter : _allFilter,
             isExpanded: true,
             decoration: const InputDecoration(
