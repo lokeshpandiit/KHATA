@@ -64,20 +64,6 @@ class _MusicScreenState extends State<MusicScreen> {
     return result;
   }
 
-  List<String> get _filterOptions => [
-        _allFilter,
-        _recentFilter,
-        _favoritesFilter,
-        ..._categories,
-      ];
-
-  String _filterLabel(String value) {
-    if (value == _allFilter) return 'All categories';
-    if (value == _recentFilter) return 'Recently played';
-    if (value == _favoritesFilter) return 'Favorites';
-    return value;
-  }
-
   bool _isReservedCategory(String value) =>
       _reservedCategoryNames.contains(value.trim().toLowerCase());
   bool _isVideo(Map<String, dynamic> item) => item['mediaType'] == 'video';
@@ -534,14 +520,6 @@ class _MusicScreenState extends State<MusicScreen> {
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
     return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
-  String _size(dynamic raw) {
-    final n = raw is num ? raw.toInt() : int.tryParse(raw.toString()) ?? 0;
-    if (n >= 1024*1024*1024) return (n/(1024*1024*1024)).toStringAsFixed(1) + ' GB';
-    if (n >= 1024*1024) return (n/(1024*1024)).toStringAsFixed(1) + ' MB';
-    if (n >= 1024) return (n/1024).toStringAsFixed(0) + ' KB';
-    return n.toString() + ' B';
-  }
-
   Widget _player() {
     final item = _current;
     if (item == null) return const SizedBox.shrink();
@@ -645,6 +623,31 @@ class _MusicScreenState extends State<MusicScreen> {
               ),
             ],
           ),
+          if (isVideo) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: SegmentedButton<_MusicMode>(
+                segments: const [
+                  ButtonSegment(value: _MusicMode.video, label: Text('VIDEO'), icon: Icon(Icons.videocam_outlined)),
+                  ButtonSegment(value: _MusicMode.audio, label: Text('AUDIO'), icon: Icon(Icons.headphones)),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (selection) {
+                  if (selection.first == _MusicMode.audio) {
+                    unawaited(_switchToAudio());
+                  } else {
+                    unawaited(_switchToVideo());
+                  }
+                },
+                style: SegmentedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  selectedForegroundColor: const Color(0xFF06150E),
+                  selectedBackgroundColor: accent,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           if (_mode == _MusicMode.video && _video?.value.isInitialized == true) ...[
             ClipRRect(
@@ -983,6 +986,13 @@ class _MusicScreenState extends State<MusicScreen> {
                       onPressed: items.isEmpty ? null : _playAll,
                       icon: const Icon(Icons.play_arrow_rounded, color: accent),
                       label: const Text('Play all', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    const SizedBox(width: 3),
+                    IconButton(
+                      tooltip: 'Shuffle all visible music',
+                      onPressed: items.isEmpty ? null : _shuffleAll,
+                      icon: const Icon(Icons.shuffle_rounded),
+                      color: accent,
                     ),
                   ],
                 ),
