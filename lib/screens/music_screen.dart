@@ -569,14 +569,22 @@ class _MusicScreenState extends State<MusicScreen> {
       builder: (ctx, revision, _) {
         final items = _visible;
         return ListView(padding: const EdgeInsets.all(16), children: [
-          Row(children: [
-            const Expanded(child: Text('Your offline music library', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
-            IconButton(tooltip: 'Manage categories', onPressed: _manageCategories, icon: const Icon(Icons.tune)),
-            IconButton(tooltip: 'Add category', onPressed: _addCategory, icon: const Icon(Icons.create_new_folder_outlined)),
-          ]),
-          const Text('Saved copies stay in KHATA even after the original is deleted from Gallery or Downloads.',
-            style: TextStyle(color: Colors.black54, fontSize: 12)),
-          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                tooltip: 'Manage categories',
+                onPressed: _manageCategories,
+                icon: const Icon(Icons.tune),
+              ),
+              IconButton(
+                tooltip: 'Add category',
+                onPressed: _addCategory,
+                icon: const Icon(Icons.create_new_folder_outlined),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
           Row(children: [
             Expanded(child: FilledButton.icon(
               onPressed: _busy ? null : _addMedia,
