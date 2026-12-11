@@ -1190,11 +1190,6 @@ class _FullscreenVideoPageState extends State<_FullscreenVideoPage> {
         valueListenable: widget.controller,
         builder: (context, value, _) {
           final ratio = value.aspectRatio > 0 ? value.aspectRatio : 16 / 9;
-          final maxDuration = value.duration.inMilliseconds.toDouble();
-          final position = value.position.inMilliseconds
-              .clamp(0, maxDuration < 1 ? 1 : maxDuration.toInt())
-              .toDouble();
-
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() => _showControls = !_showControls),
